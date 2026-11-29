@@ -61,6 +61,31 @@ local function restart()
 	end
 end
 
+local function updateVisibility()
+	if not (Style and Style.Object) then return end
+	local isEnt = Style.Value == 'Entrenched'
+	local isCustom = Preset and Preset.Value == 'Custom'
+
+	if Texture and Texture.Object then
+		Texture.Object.Visible = not isEnt
+	end
+	if Preset and Preset.Object then
+		Preset.Object.Visible = isEnt
+	end
+	if CapeMaterial and CapeMaterial.Object then
+		CapeMaterial.Object.Visible = isEnt
+	end
+	if CollarToggle and CollarToggle.Object then
+		CollarToggle.Object.Visible = isEnt
+	end
+	if CapeColor and CapeColor.Object then
+		CapeColor.Object.Visible = isEnt and isCustom
+	end
+	if CollarColor and CollarColor.Object then
+		CollarColor.Object.Visible = isEnt and isCustom and (CollarToggle and CollarToggle.Enabled)
+	end
+end
+
 local function createMotor(char)
 	if not part then return end
 	if motor then
@@ -72,7 +97,7 @@ local function createMotor(char)
 		collarWeld = nil
 	end
 
-	local torso = char.Character:FindFirstChild('UpperTorso') or char.Character:FindFirstChild('Torso') or char.RootPart
+	local torso = char.Character and (char.Character:FindFirstChild('UpperTorso') or char.Character:FindFirstChild('Torso') or char.RootPart)
 	if not torso then return end
 
 	part.Parent = gameCamera
@@ -108,8 +133,8 @@ Cape = vape.Legit:CreateModule({
 			local isEntrenched = Style and Style.Value == 'Entrenched'
 
 			if isEntrenched then
-				local pinfo = presets[Preset.Value] or presets['Standard']
-				local capeCol = (Preset.Value == 'Custom' and CapeColor) and Color3.fromHSV(CapeColor.Hue, CapeColor.Sat, CapeColor.Value) or pinfo.Color
+				local pinfo = (Preset and presets[Preset.Value]) or presets['Standard']
+				local capeCol = (Preset and Preset.Value == 'Custom' and CapeColor) and Color3.fromHSV(CapeColor.Hue, CapeColor.Sat, CapeColor.Value) or pinfo.Color
 				local colMeshId = pinfo.MeshId
 				local colMat = (CapeMaterial and Enum.Material[CapeMaterial.Value]) or Enum.Material.Fabric
 
@@ -133,7 +158,7 @@ Cape = vape.Legit:CreateModule({
 				Cape:Clean(part)
 
 				if CollarToggle and CollarToggle.Enabled then
-					local collarCol = (Preset.Value == 'Custom' and CollarColor) and Color3.fromHSV(CollarColor.Hue, CollarColor.Sat, CollarColor.Value) or pinfo.CollarColor
+					local collarCol = (Preset and Preset.Value == 'Custom' and CollarColor) and Color3.fromHSV(CollarColor.Hue, CollarColor.Sat, CollarColor.Value) or pinfo.CollarColor
 					collarPart = Instance.new('Part')
 					collarPart.Size = Vector3.new(1.8, 0.6, 1.8)
 					collarPart.CanCollide = false
@@ -170,9 +195,10 @@ Cape = vape.Legit:CreateModule({
 				capesurface.Adornee = part
 				capesurface.Parent = part
 
-				if Texture.Value:find('.webm') then
+				local texVal = Texture and Texture.Value or ''
+				if texVal:find('.webm') then
 					local decal = Instance.new('VideoFrame')
-					decal.Video = getcustomasset(Texture.Value)
+					decal.Video = getcustomasset(texVal)
 					decal.Size = UDim2.fromScale(1, 1)
 					decal.BackgroundTransparency = 1
 					decal.Looped = true
@@ -180,7 +206,7 @@ Cape = vape.Legit:CreateModule({
 					decal:Play()
 				else
 					local decal = Instance.new('ImageLabel')
-					decal.Image = Texture.Value ~= '' and (Texture.Value:find('rbxasset') and Texture.Value or getcustomasset(Texture.Value)) or 'rbxassetid://14637958134'
+					decal.Image = texVal ~= '' and (texVal:find('rbxasset') and texVal or getcustomasset(texVal)) or 'rbxassetid://14637958134'
 					decal.Size = UDim2.fromScale(1, 1)
 					decal.BackgroundTransparency = 1
 					decal.Parent = capesurface
@@ -195,7 +221,7 @@ Cape = vape.Legit:CreateModule({
 			end
 
 			Cape:Clean(runService.RenderStepped:Connect(function()
-				if motor and entitylib.isAlive then
+				if motor and entitylib.isAlive and entitylib.character and entitylib.character.RootPart then
 					local velo = math.min(entitylib.character.RootPart.Velocity.Magnitude, 90)
 					motor.DesiredAngle = math.rad(6) + math.rad(velo) + (velo > 1 and math.abs(math.cos(tick() * 5)) / 3 or 0)
 				end
@@ -225,14 +251,8 @@ Cape = vape.Legit:CreateModule({
 Style = Cape:CreateDropdown({
 	Name = 'Style',
 	List = {'Classic', 'Entrenched'},
-	Function = function(val)
-		local isEnt = val == 'Entrenched'
-		Texture.Object.Visible = not isEnt
-		Preset.Object.Visible = isEnt
-		CapeMaterial.Object.Visible = isEnt
-		CollarToggle.Object.Visible = isEnt
-		CapeColor.Object.Visible = isEnt and Preset.Value == 'Custom'
-		CollarColor.Object.Visible = isEnt and CollarToggle.Enabled and Preset.Value == 'Custom'
+	Function = function()
+		updateVisibility()
 		restart()
 	end
 })
@@ -245,47 +265,43 @@ Texture = Cape:CreateTextBox({
 Preset = Cape:CreateDropdown({
 	Name = 'Preset',
 	List = {'Standard', 'Black Pelt', 'Grizzly Pelt', 'Polar Pelt', 'Royal', 'US Independence', 'Dead Men', 'Custom'},
-	Function = function(val)
-		CapeColor.Object.Visible = val == 'Custom'
-		CollarColor.Object.Visible = CollarToggle.Enabled and val == 'Custom'
+	Function = function()
+		updateVisibility()
 		restart()
 	end
 })
-Preset.Object.Visible = false
 
 CapeMaterial = Cape:CreateDropdown({
 	Name = 'Cape Material',
 	List = {'Fabric', 'SmoothPlastic', 'ForceField', 'Neon', 'DiamondPlate', 'Metal', 'Glass'},
 	Function = restart
 })
-CapeMaterial.Object.Visible = false
 
 CollarToggle = Cape:CreateToggle({
 	Name = 'Collar',
 	Default = true,
-	Function = function(callback)
-		CollarColor.Object.Visible = callback and Preset.Value == 'Custom'
+	Function = function()
+		updateVisibility()
 		restart()
 	end
 })
-CollarToggle.Object.Visible = false
 
 CapeColor = Cape:CreateColorSlider({
 	Name = 'Cape Color',
 	Function = function(hue, sat, val)
-		if part and Style.Value == 'Entrenched' and Preset.Value == 'Custom' then
+		if part and Style and Style.Value == 'Entrenched' and Preset and Preset.Value == 'Custom' then
 			part.Color = Color3.fromHSV(hue, sat, val)
 		end
 	end
 })
-CapeColor.Object.Visible = false
 
 CollarColor = Cape:CreateColorSlider({
 	Name = 'Collar Color',
 	Function = function(hue, sat, val)
-		if collarPart and Style.Value == 'Entrenched' and Preset.Value == 'Custom' then
+		if collarPart and Style and Style.Value == 'Entrenched' and Preset and Preset.Value == 'Custom' then
 			collarPart.Color = Color3.fromHSV(hue, sat, val)
 		end
 	end
 })
-CollarColor.Object.Visible = false
+
+updateVisibility()

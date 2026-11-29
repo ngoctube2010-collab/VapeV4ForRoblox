@@ -46,6 +46,27 @@ for _, v in Enum.Material:GetEnumItems() do
 	end
 end
 
+local function updateVisibility()
+	if SeparateToolMat and SeparateToolMat.Object and ToolMaterial and ToolMaterial.Object then
+		ToolMaterial.Object.Visible = SeparateToolMat.Enabled
+	end
+	if ColorOverride and ColorOverride.Object then
+		local hasCol = ColorOverride.Enabled
+		if CharColor and CharColor.Object then
+			CharColor.Object.Visible = hasCol
+		end
+		if SeparateToolColor and SeparateToolColor.Object then
+			SeparateToolColor.Object.Visible = hasCol
+		end
+		if ToolColor and ToolColor.Object then
+			ToolColor.Object.Visible = hasCol and (SeparateToolColor and SeparateToolColor.Enabled)
+		end
+	end
+	if TransparencyOverride and TransparencyOverride.Object and Transparency and Transparency.Object then
+		Transparency.Object.Visible = TransparencyOverride.Enabled
+	end
+end
+
 local function modifyPart(part, isTool)
 	if not part:IsA('BasePart') then return end
 
@@ -57,17 +78,19 @@ local function modifyPart(part, isTool)
 		}
 	end
 
-	local matName = isTool and (SeparateToolMat.Enabled and ToolMaterial.Value or CharacterMaterial.Value) or CharacterMaterial.Value
-	if Enum.Material[matName] then
+	local matName = isTool and (SeparateToolMat and SeparateToolMat.Enabled and ToolMaterial and ToolMaterial.Value or (CharacterMaterial and CharacterMaterial.Value)) or (CharacterMaterial and CharacterMaterial.Value)
+	if matName and Enum.Material[matName] then
 		part.Material = Enum.Material[matName]
 	end
 
-	if ColorOverride.Enabled then
-		local col = isTool and (SeparateToolColor.Enabled and ToolColor or CharColor) or CharColor
-		part.Color = Color3.fromHSV(col.Hue, col.Sat, col.Value)
+	if ColorOverride and ColorOverride.Enabled then
+		local col = isTool and (SeparateToolColor and SeparateToolColor.Enabled and ToolColor or CharColor) or CharColor
+		if col then
+			part.Color = Color3.fromHSV(col.Hue, col.Sat, col.Value)
+		end
 	end
 
-	if TransparencyOverride.Enabled then
+	if TransparencyOverride and TransparencyOverride.Enabled and Transparency then
 		part.Transparency = Transparency.Value
 	end
 end
@@ -92,15 +115,15 @@ local function scanDescendant(desc)
 	local isAccessory = desc:FindFirstAncestorWhichIsA('Accessory') ~= nil
 
 	if isTool then
-		if ToolsToggle.Enabled then
+		if ToolsToggle and ToolsToggle.Enabled then
 			modifyPart(desc, true)
 		end
 	elseif isAccessory then
-		if CharacterToggle.Enabled and AccessoriesToggle.Enabled then
+		if CharacterToggle and CharacterToggle.Enabled and AccessoriesToggle and AccessoriesToggle.Enabled then
 			modifyPart(desc, false)
 		end
 	else
-		if CharacterToggle.Enabled then
+		if CharacterToggle and CharacterToggle.Enabled then
 			modifyPart(desc, false)
 		end
 	end
@@ -148,11 +171,11 @@ local function refresh()
 			local isTool = part:FindFirstAncestorWhichIsA('Tool') ~= nil
 			local isAccessory = part:FindFirstAncestorWhichIsA('Accessory') ~= nil
 
-			if isTool and not ToolsToggle.Enabled then
+			if isTool and (not ToolsToggle or not ToolsToggle.Enabled) then
 				restorePart(part)
-			elseif isAccessory and (not CharacterToggle.Enabled or not AccessoriesToggle.Enabled) then
+			elseif isAccessory and (not CharacterToggle or not CharacterToggle.Enabled or not AccessoriesToggle or not AccessoriesToggle.Enabled) then
 				restorePart(part)
-			elseif not isTool and not isAccessory and not CharacterToggle.Enabled then
+			elseif not isTool and not isAccessory and (not CharacterToggle or not CharacterToggle.Enabled) then
 				restorePart(part)
 			else
 				modifyPart(part, isTool)
@@ -172,10 +195,10 @@ local function refresh()
 		end
 	end
 
-	if Mode.Value ~= 'Others' and entitylib.isAlive then
+	if Mode and Mode.Value ~= 'Others' and entitylib.isAlive then
 		rescan(entitylib.character)
 	end
-	if Mode.Value ~= 'Local' then
+	if Mode and Mode.Value ~= 'Local' then
 		for _, ent in entitylib.List do
 			rescan(ent)
 		end
@@ -186,7 +209,7 @@ PlayerMaterial = vape.Categories.Render:CreateModule({
 	Name = 'PlayerMaterial',
 	Function = function(callback)
 		if callback then
-			if Mode.Value ~= 'Others' then
+			if Mode and Mode.Value ~= 'Others' then
 				PlayerMaterial:Clean(entitylib.Events.LocalAdded:Connect(addEntity))
 				PlayerMaterial:Clean(entitylib.Events.LocalRemoved:Connect(removeEntity))
 				if entitylib.isAlive then
@@ -194,7 +217,7 @@ PlayerMaterial = vape.Categories.Render:CreateModule({
 				end
 			end
 
-			if Mode.Value ~= 'Local' then
+			if Mode and Mode.Value ~= 'Local' then
 				PlayerMaterial:Clean(entitylib.Events.EntityAdded:Connect(addEntity))
 				PlayerMaterial:Clean(entitylib.Events.EntityRemoved:Connect(removeEntity))
 				for _, ent in entitylib.List do
@@ -228,7 +251,7 @@ Mode = PlayerMaterial:CreateDropdown({
 	Name = 'Mode',
 	List = {'Local', 'Others', 'All'},
 	Function = function()
-		if PlayerMaterial.Enabled then
+		if PlayerMaterial and PlayerMaterial.Enabled then
 			PlayerMaterial:Toggle()
 			PlayerMaterial:Toggle()
 		end
@@ -262,8 +285,8 @@ ToolsToggle = PlayerMaterial:CreateToggle({
 SeparateToolMat = PlayerMaterial:CreateToggle({
 	Name = 'Separate Tool Material',
 	Default = false,
-	Function = function(callback)
-		ToolMaterial.Object.Visible = callback
+	Function = function()
+		updateVisibility()
 		refresh()
 	end
 })
@@ -273,15 +296,12 @@ ToolMaterial = PlayerMaterial:CreateDropdown({
 	List = materials,
 	Function = refresh
 })
-ToolMaterial.Object.Visible = false
 
 ColorOverride = PlayerMaterial:CreateToggle({
 	Name = 'Color Override',
 	Default = false,
-	Function = function(callback)
-		CharColor.Object.Visible = callback
-		SeparateToolColor.Object.Visible = callback
-		ToolColor.Object.Visible = callback and SeparateToolColor.Enabled
+	Function = function()
+		updateVisibility()
 		refresh()
 	end
 })
@@ -290,29 +310,26 @@ CharColor = PlayerMaterial:CreateColorSlider({
 	Name = 'Character Color',
 	Function = refresh
 })
-CharColor.Object.Visible = false
 
 SeparateToolColor = PlayerMaterial:CreateToggle({
 	Name = 'Separate Tool Color',
 	Default = false,
-	Function = function(callback)
-		ToolColor.Object.Visible = callback and ColorOverride.Enabled
+	Function = function()
+		updateVisibility()
 		refresh()
 	end
 })
-SeparateToolColor.Object.Visible = false
 
 ToolColor = PlayerMaterial:CreateColorSlider({
 	Name = 'Tool Color',
 	Function = refresh
 })
-ToolColor.Object.Visible = false
 
 TransparencyOverride = PlayerMaterial:CreateToggle({
 	Name = 'Transparency Override',
 	Default = false,
-	Function = function(callback)
-		Transparency.Object.Visible = callback
+	Function = function()
+		updateVisibility()
 		refresh()
 	end
 })
@@ -325,4 +342,5 @@ Transparency = PlayerMaterial:CreateSlider({
 	Decimal = 100,
 	Function = refresh
 })
-Transparency.Object.Visible = false
+
+updateVisibility()
