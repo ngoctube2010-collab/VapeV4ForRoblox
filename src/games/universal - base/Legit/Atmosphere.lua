@@ -1,6 +1,9 @@
 local Atmosphere
 local Toggles = {}
 local newobjects, oldobjects = {}, {}
+local oldWind
+local WindToggle, WindSpeed, WindDirection
+local terrain = workspace:FindFirstChildOfClass('Terrain') or workspace.Terrain
 local apidump = {
 	Sky = {
 		SkyboxUp = 'Text',
@@ -22,6 +25,11 @@ local apidump = {
 		Offset = 'Number',
 		Glare = 'Number',
 		Haze = 'Number'
+	},
+	Clouds = {
+		Cover = 'Number',
+		Density = 'Number',
+		Color = 'Color'
 	},
 	BloomEffect = {
 		Intensity = 'Number',
@@ -58,6 +66,22 @@ local function removeObject(v)
 	end
 end
 
+local function applyWind()
+	if not (Atmosphere and Atmosphere.Enabled) then return end
+	local cloudsToggle = Toggles['Clouds'] and Toggles['Clouds'].Toggle
+	if cloudsToggle and cloudsToggle.Enabled and WindToggle and WindToggle.Enabled then
+		if not oldWind then
+			oldWind = workspace.GlobalWind
+		end
+		local rad = math.rad(WindDirection and WindDirection.Value or 45)
+		local spd = WindSpeed and WindSpeed.Value or 30
+		workspace.GlobalWind = Vector3.new(math.cos(rad) * spd, 0, math.sin(rad) * spd)
+	elseif oldWind then
+		workspace.GlobalWind = oldWind
+		oldWind = nil
+	end
+end
+
 Atmosphere = vape.Legit:CreateModule({
 	Name = 'Atmosphere',
 	Function = function(callback)
@@ -65,10 +89,24 @@ Atmosphere = vape.Legit:CreateModule({
 			for _, v in lightingService:GetChildren() do
 				removeObject(v)
 			end
+			if terrain then
+				for _, v in terrain:GetChildren() do
+					if v:IsA('Clouds') then
+						removeObject(v)
+					end
+				end
+			end
 
 			Atmosphere:Clean(lightingService.ChildAdded:Connect(function(v)
 				task.defer(removeObject, v)
 			end))
+			if terrain then
+				Atmosphere:Clean(terrain.ChildAdded:Connect(function(v)
+					if v:IsA('Clouds') then
+						task.defer(removeObject, v)
+					end
+				end))
+			end
 
 			for i, v in Toggles do
 				if v.Toggle.Enabled then
@@ -80,25 +118,33 @@ Atmosphere = vape.Legit:CreateModule({
 							obj[i2] = apidump[i][i2] ~= 'Number' and v2.Value or tonumber(v2.Value) or 0
 						end
 					end
-					obj.Parent = lightingService
+					obj.Parent = i == 'Clouds' and terrain or lightingService
 					table.insert(newobjects, obj)
 				end
 			end
+
+			applyWind()
 		else
 			for _, v in newobjects do
 				v:Destroy()
 			end
 
 			for _, v in oldobjects do
-				v.Parent = lightingService
+				v.Parent = v:IsA('Clouds') and terrain or lightingService
 			end
 
 			table.clear(newobjects)
 			table.clear(oldobjects)
+
+			if oldWind then
+				workspace.GlobalWind = oldWind
+				oldWind = nil
+			end
 		end
 	end,
 	Tooltip = 'Custom lighting objects'
 })
+
 for i, v in apidump do
 	Toggles[i] = {Objects = {}}
 	Toggles[i].Toggle = Atmosphere:CreateToggle({
@@ -112,11 +158,28 @@ for i, v in apidump do
 			for _, toggle in Toggles[i].Objects do
 				toggle.Object.Visible = callback
 			end
+
+			if i == 'Clouds' then
+				if WindToggle and WindToggle.Object then
+					WindToggle.Object.Visible = callback
+				end
+				if WindSpeed and WindSpeed.Object then
+					WindSpeed.Object.Visible = callback and (WindToggle and WindToggle.Enabled)
+				end
+				if WindDirection and WindDirection.Object then
+					WindDirection.Object.Visible = callback and (WindToggle and WindToggle.Enabled)
+				end
+			end
 		end
 	})
 
 	for i2, v2 in v do
 		if v2 == 'Text' or v2 == 'Number' then
+			local defVal = '0'
+			if i == 'Clouds' then
+				if i2 == 'Cover' then defVal = '0.5' end
+				if i2 == 'Density' then defVal = '0.7' end
+			end
 			Toggles[i].Objects[i2] = Atmosphere:CreateTextBox({
 				Name = i2,
 				Function = function(enter)
@@ -126,7 +189,7 @@ for i, v in apidump do
 					end
 				end,
 				Darker = true,
-				Default = v2 == 'Number' and '0' or nil,
+				Default = v2 == 'Number' and defVal or nil,
 				Visible = false
 			})
 		elseif v2 == 'Color' then
@@ -142,5 +205,43 @@ for i, v in apidump do
 				Visible = false
 			})
 		end
+	end
+
+	if i == 'Clouds' then
+		WindToggle = Atmosphere:CreateToggle({
+			Name = 'Move Clouds',
+			Default = true,
+			Darker = true,
+			Visible = false,
+			Function = function(callback)
+				if WindSpeed and WindSpeed.Object then
+					WindSpeed.Object.Visible = callback and Toggles['Clouds'].Toggle.Enabled
+				end
+				if WindDirection and WindDirection.Object then
+					WindDirection.Object.Visible = callback and Toggles['Clouds'].Toggle.Enabled
+				end
+				applyWind()
+			end
+		})
+
+		WindSpeed = Atmosphere:CreateSlider({
+			Name = 'Cloud Speed',
+			Min = 0,
+			Max = 100,
+			Default = 30,
+			Darker = true,
+			Visible = false,
+			Function = applyWind
+		})
+
+		WindDirection = Atmosphere:CreateSlider({
+			Name = 'Cloud Direction',
+			Min = 0,
+			Max = 360,
+			Default = 45,
+			Darker = true,
+			Visible = false,
+			Function = applyWind
+		})
 	end
 end
