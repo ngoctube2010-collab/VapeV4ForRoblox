@@ -158,7 +158,9 @@ Face = KillAura:CreateToggle({
 KillAura:CreateToggle({
 	Name = 'Show target',
 	Function = function(callback)
-		BoxAttackColor.Object.Visible = callback
+		if BoxAttackColor and BoxAttackColor.Object then
+			BoxAttackColor.Object.Visible = callback
+		end
 		if callback then
 			for i = 1, 10 do
 				local box = Instance.new('BoxHandleAdornment')

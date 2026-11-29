@@ -130,7 +130,9 @@ FastReload = WeaponMods:CreateToggle({
 	Name = 'Fast Reload',
 	Default = true,
 	Function = function(callback)
-		FastReloadSlider.Object.Visible = callback
+		if FastReloadSlider and FastReloadSlider.Object then
+			FastReloadSlider.Object.Visible = callback
+		end
 	end
 })
 
@@ -141,6 +143,7 @@ FastReloadSlider = WeaponMods:CreateSlider({
 	Default = 0.25,
 	Decimal = 100,
 	Darker = true,
+	Visible = true,
 	Suffix = function(val)
 		return 'x'
 	end
@@ -150,7 +153,9 @@ RapidFire = WeaponMods:CreateToggle({
 	Name = 'Rapid Fire',
 	Default = false,
 	Function = function(callback)
-		RateOfFireSlider.Object.Visible = callback
+		if RateOfFireSlider and RateOfFireSlider.Object then
+			RateOfFireSlider.Object.Visible = callback
+		end
 	end,
 	Tooltip = 'Increases rate of fire on weapons'
 })
@@ -161,6 +166,7 @@ RateOfFireSlider = WeaponMods:CreateSlider({
 	Max = 1200,
 	Default = 850,
 	Darker = true,
+	Visible = false,
 	Suffix = function(val)
 		return ' RPM'
 	end
