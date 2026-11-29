@@ -173,7 +173,7 @@ local function setupAura()
 	end
 end
 
-PlayerAura = vape.Render:CreateModule({
+PlayerAura = vape.Categories.Render:CreateModule({
 	Name = 'PlayerAura',
 	Function = function(callback)
 		if callback then
