@@ -9,14 +9,19 @@ local Thickness
 local JumpEffect
 local JumpStyle
 local JumpSize
+local LandedEffect
+local LandedStyle
+local LandedSize
 
 local trail, point, point2
 local emitter, particlePoint
+local auraOrb1, auraOrb2
 local folder
 local activeEffects = {}
 local lastPos = Vector3.zero
 local lastAfterImage = 0
 local lastJumpTime = 0
+local lastLandedTime = 0
 
 local particlePresets = {
 	Stars = 'rbxassetid://14736249347',
@@ -144,11 +149,142 @@ local function triggerJumpEffect()
 	end
 end
 
+local function triggerLandedEffect()
+	if not (Breadcrumbs and Breadcrumbs.Enabled and LandedEffect and LandedEffect.Enabled) then return end
+	if os.clock() - lastLandedTime < 0.25 then return end
+	lastLandedTime = os.clock()
+
+	if not entitylib.isAlive then return end
+	local root = entitylib.character.RootPart
+	local ray = workspace:Raycast(root.Position, Vector3.new(0, -7, 0), raycastParams)
+	local groundPos = ray and ray.Position or (root.Position - Vector3.new(0, 2.8, 0))
+	local sz = LandedSize and LandedSize.Value or 4
+	local style = LandedStyle and LandedStyle.Value or 'Shockwave'
+
+	if style == 'Shockwave' then
+		local ring = Instance.new('Part')
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Material = Enum.Material.Neon
+		ring.Color = Color3.fromHSV(FadeIn.Hue, FadeIn.Sat, FadeIn.Value)
+		ring.CFrame = CFrame.new(groundPos + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		ring.Size = Vector3.new(0.05, 0.5, 0.5)
+		ring.Transparency = 0.1
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.CastShadow = false
+		ring.Parent = folder or gameCamera
+		table.insert(activeEffects, {
+			part = ring,
+			created = os.clock(),
+			duration = 0.55,
+			onUpdate = function(alpha)
+				local r = 0.5 + alpha * (sz * 3)
+				ring.Size = Vector3.new(0.05, r, r)
+				ring.Transparency = 0.1 + alpha * 0.9
+				ring.Color = getGradientColor(alpha)
+			end
+		})
+	elseif style == 'Burst' then
+		local att = Instance.new('Attachment')
+		att.Position = groundPos + Vector3.new(0, 0.2, 0)
+		att.Parent = workspace.Terrain
+		local burst = Instance.new('ParticleEmitter')
+		burst.Texture = 'rbxassetid://14736249347'
+		burst.Speed = NumberRange.new(10 * (sz / 4), 22 * (sz / 4))
+		burst.SpreadAngle = Vector2.new(180, 60)
+		burst.Lifetime = NumberRange.new(0.35, 0.7)
+		burst.Size = NumberSequence.new(0.45 * (sz / 4), 0)
+		burst.Color = ColorSequence.new(Color3.fromHSV(FadeIn.Hue, FadeIn.Sat, FadeIn.Value), Color3.fromHSV(FadeOut.Hue, FadeOut.Sat, FadeOut.Value))
+		burst.LightEmission = 1
+		burst.Parent = att
+		burst:Emit(math.floor(25 * (sz / 4)))
+		task.delay(1, function()
+			att:Destroy()
+		end)
+	elseif style == 'Dust' then
+		local att = Instance.new('Attachment')
+		att.Position = groundPos + Vector3.new(0, 0.2, 0)
+		att.Parent = workspace.Terrain
+		local dust = Instance.new('ParticleEmitter')
+		dust.Texture = 'rbxassetid://252076207'
+		dust.Speed = NumberRange.new(3 * (sz / 4), 8 * (sz / 4))
+		dust.SpreadAngle = Vector2.new(180, 20)
+		dust.Lifetime = NumberRange.new(0.5, 0.9)
+		dust.Size = NumberSequence.new(sz * 0.4, sz * 1.1)
+		dust.Color = ColorSequence.new(Color3.fromRGB(220, 220, 220))
+		dust.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.3),
+			NumberSequenceKeypoint.new(1, 1)
+		})
+		dust.Parent = att
+		dust:Emit(math.floor(18 * (sz / 4)))
+		task.delay(1.2, function()
+			att:Destroy()
+		end)
+	elseif style == 'Crater' then
+		for ringIdx = 1, 2 do
+			local ring = Instance.new('Part')
+			ring.Shape = Enum.PartType.Cylinder
+			ring.Material = Enum.Material.Neon
+			ring.Color = ringIdx == 1 and Color3.fromHSV(FadeIn.Hue, FadeIn.Sat, FadeIn.Value) or Color3.fromHSV(FadeOut.Hue, FadeOut.Sat, FadeOut.Value)
+			ring.CFrame = CFrame.new(groundPos + Vector3.new(0, 0.03 * ringIdx, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			ring.Size = Vector3.new(0.04, 0.4, 0.4)
+			ring.Transparency = 0.15
+			ring.Anchored = true
+			ring.CanCollide = false
+			ring.CanQuery = false
+			ring.CanTouch = false
+			ring.CastShadow = false
+			ring.Parent = folder or gameCamera
+			local delayOffset = (ringIdx - 1) * 0.08
+			table.insert(activeEffects, {
+				part = ring,
+				created = os.clock() + delayOffset,
+				duration = 0.5,
+				onUpdate = function(alpha)
+					local r = 0.4 + alpha * (sz * (2 + ringIdx * 0.7))
+					ring.Size = Vector3.new(0.04, r, r)
+					ring.Transparency = 0.15 + alpha * 0.85
+				end
+			})
+		end
+	elseif style == 'Pillar' then
+		local pillar = Instance.new('Part')
+		pillar.Shape = Enum.PartType.Cylinder
+		pillar.Material = Enum.Material.Neon
+		pillar.Color = Color3.fromHSV(FadeIn.Hue, FadeIn.Sat, FadeIn.Value)
+		local pHeight = sz * 2.5
+		local pRadius = sz * 0.8
+		pillar.Size = Vector3.new(pHeight, pRadius, pRadius)
+		pillar.CFrame = CFrame.new(groundPos + Vector3.new(0, pHeight / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		pillar.Transparency = 0.2
+		pillar.Anchored = true
+		pillar.CanCollide = false
+		pillar.CanQuery = false
+		pillar.CanTouch = false
+		pillar.CastShadow = false
+		pillar.Parent = folder or gameCamera
+		table.insert(activeEffects, {
+			part = pillar,
+			created = os.clock(),
+			duration = 0.5,
+			onUpdate = function(alpha)
+				pillar.Transparency = 0.2 + alpha * 0.8
+				pillar.Color = getGradientColor(alpha)
+			end
+		})
+	end
+end
+
 local function hookHumanoid(hum)
 	if not hum then return end
-	Breadcrumbs:Clean(hum.StateChanged:Connect(function(_, new)
+	Breadcrumbs:Clean(hum.StateChanged:Connect(function(old, new)
 		if new == Enum.HumanoidStateType.Jumping then
 			triggerJumpEffect()
+		elseif new == Enum.HumanoidStateType.Landed or (old == Enum.HumanoidStateType.Freefall and (new == Enum.HumanoidStateType.Running or new == Enum.HumanoidStateType.Landed)) then
+			triggerLandedEffect()
 		end
 	end))
 	Breadcrumbs:Clean(hum.Jumping:Connect(function(active)
@@ -175,7 +311,7 @@ end
 
 local function updateVisibility()
 	local isTrail = Type and Type.Value == 'Trail'
-	local isParticles = Type and Type.Value == 'Particles'
+	local isParticles = Type and (Type.Value == 'Particles' or Type.Value == 'Aura')
 	local isCustomParticle = isParticles and ParticleStyle and ParticleStyle.Value == 'Custom'
 
 	if Texture and Texture.Object then
@@ -189,6 +325,12 @@ local function updateVisibility()
 	end
 	if JumpSize and JumpSize.Object then
 		JumpSize.Object.Visible = JumpEffect and JumpEffect.Enabled
+	end
+	if LandedStyle and LandedStyle.Object then
+		LandedStyle.Object.Visible = LandedEffect and LandedEffect.Enabled
+	end
+	if LandedSize and LandedSize.Object then
+		LandedSize.Object.Visible = LandedEffect and LandedEffect.Enabled
 	end
 end
 
@@ -219,14 +361,16 @@ Breadcrumbs = vape.Legit:CreateModule({
 				Breadcrumbs:Clean(trail)
 				Breadcrumbs:Clean(point)
 				Breadcrumbs:Clean(point2)
-			elseif mode == 'Particles' then
+			elseif mode == 'Particles' or mode == 'Aura' then
 				particlePoint = Instance.new('Attachment')
-				particlePoint.Position = Vector3.new(0, -2.7, 0)
+				particlePoint.Position = mode == 'Aura' and Vector3.new(0, 0, 0) or Vector3.new(0, -2.7, 0)
 				emitter = Instance.new('ParticleEmitter')
 				emitter.Texture = getParticleTexture()
 				emitter.Lifetime = NumberRange.new(math.max(Lifetime.Value * 0.4, 0.2), Lifetime.Value)
-				emitter.Rate = 25
-				emitter.Speed = NumberRange.new(0, 1.5)
+				emitter.Rate = mode == 'Aura' and 35 or 25
+				emitter.Speed = mode == 'Aura' and NumberRange.new(1.5, 3.5) or NumberRange.new(0, 1.5)
+				emitter.SpreadAngle = mode == 'Aura' and Vector2.new(180, 180) or Vector2.zero
+				emitter.Drag = mode == 'Aura' and 3 or 0
 				emitter.Size = NumberSequence.new({
 					NumberSequenceKeypoint.new(0, Thickness.Value * 2 + 0.2),
 					NumberSequenceKeypoint.new(1, 0)
@@ -248,6 +392,7 @@ Breadcrumbs = vape.Legit:CreateModule({
 				for i = #activeEffects, 1, -1 do
 					local effect = activeEffects[i]
 					local elapsed = now - effect.created
+					if elapsed < 0 then continue end
 					local alpha = math.clamp(elapsed / effect.duration, 0, 1)
 					if effect.onUpdate then
 						effect.onUpdate(alpha, elapsed)
@@ -266,6 +411,49 @@ Breadcrumbs = vape.Legit:CreateModule({
 
 				if curMode == 'Particles' and emitter then
 					emitter.Enabled = root.Velocity.Magnitude > 0.8
+				elseif curMode == 'Aura' then
+					if emitter then emitter.Enabled = true end
+					local t = now * 3
+					local orbRadius = Thickness.Value * 2 + 1.8
+					local orb1Pos = root.Position + Vector3.new(math.cos(t) * orbRadius, math.sin(t * 1.5) * 0.4, math.sin(t) * orbRadius)
+					local orb2Pos = root.Position + Vector3.new(math.cos(t + math.pi) * orbRadius, -math.sin(t * 1.5) * 0.4, math.sin(t + math.pi) * orbRadius)
+
+					if not auraOrb1 then
+						auraOrb1 = Instance.new('Part')
+						auraOrb1.Shape = Enum.PartType.Ball
+						auraOrb1.Material = Enum.Material.Neon
+						auraOrb1.Size = Vector3.new(0.35, 0.35, 0.35)
+						auraOrb1.Color = Color3.fromHSV(FadeIn.Hue, FadeIn.Sat, FadeIn.Value)
+						auraOrb1.Anchored = true
+						auraOrb1.CanCollide = false
+						auraOrb1.CanQuery = false
+						auraOrb1.CanTouch = false
+						auraOrb1.CastShadow = false
+						auraOrb1.Parent = folder or gameCamera
+						Breadcrumbs:Clean(auraOrb1)
+					end
+					if not auraOrb2 then
+						auraOrb2 = Instance.new('Part')
+						auraOrb2.Shape = Enum.PartType.Ball
+						auraOrb2.Material = Enum.Material.Neon
+						auraOrb2.Size = Vector3.new(0.35, 0.35, 0.35)
+						auraOrb2.Color = Color3.fromHSV(FadeOut.Hue, FadeOut.Sat, FadeOut.Value)
+						auraOrb2.Anchored = true
+						auraOrb2.CanCollide = false
+						auraOrb2.CanQuery = false
+						auraOrb2.CanTouch = false
+						auraOrb2.CastShadow = false
+						auraOrb2.Parent = folder or gameCamera
+						Breadcrumbs:Clean(auraOrb2)
+					end
+					if auraOrb1 then
+						auraOrb1.Position = orb1Pos
+						auraOrb1.Color = Color3.fromHSV(FadeIn.Hue, FadeIn.Sat, FadeIn.Value)
+					end
+					if auraOrb2 then
+						auraOrb2.Position = orb2Pos
+						auraOrb2.Color = Color3.fromHSV(FadeOut.Hue, FadeOut.Sat, FadeOut.Value)
+					end
 				elseif curMode == 'Dots' then
 					local dist = (root.Position - lastPos).Magnitude
 					if dist >= (Thickness.Value * 1.5 + 1.2) then
@@ -414,18 +602,20 @@ Breadcrumbs = vape.Legit:CreateModule({
 			point2 = nil
 			emitter = nil
 			particlePoint = nil
+			auraOrb1 = nil
+			auraOrb2 = nil
 			if folder then
 				folder:Destroy()
 				folder = nil
 			end
 		end
 	end,
-	Tooltip = 'Shows custom trails and particle effects behind your character'
+	Tooltip = 'Shows custom trails, particles, and movement effects behind your character'
 })
 
 Type = Breadcrumbs:CreateDropdown({
 	Name = 'Type',
-	List = {'Trail', 'Particles', 'Dots', 'Rings', 'AfterImage', 'Line'},
+	List = {'Trail', 'Particles', 'Dots', 'Rings', 'AfterImage', 'Line', 'Aura'},
 	Function = function()
 		updateVisibility()
 		if Breadcrumbs.Enabled then
@@ -433,7 +623,7 @@ Type = Breadcrumbs:CreateDropdown({
 			Breadcrumbs:Toggle()
 		end
 	end,
-	Tooltip = 'Trail - Classic ribbon trail\nParticles - Emits particles behind player\nDots - Glowing spheres along your path\nRings - Expanding ground rings\nAfterImage - Transparent character clones\nLine - 3D line connecting path points'
+	Tooltip = 'Trail - Classic ribbon trail\nParticles - Emits particles behind player\nDots - Glowing spheres along your path\nRings - Expanding ground rings\nAfterImage - Transparent character clones\nLine - 3D line connecting path points\nAura - Swirling energy & orbiting orbs'
 })
 
 ParticleStyle = Breadcrumbs:CreateDropdown({
@@ -552,6 +742,33 @@ JumpStyle = Breadcrumbs:CreateDropdown({
 
 JumpSize = Breadcrumbs:CreateSlider({
 	Name = 'Jump Size',
+	Min = 1,
+	Max = 10,
+	Default = 4,
+	Decimal = 10,
+	Darker = true,
+	Visible = false
+})
+
+LandedEffect = Breadcrumbs:CreateToggle({
+	Name = 'Landed Effect',
+	Default = true,
+	Function = function()
+		updateVisibility()
+	end,
+	Tooltip = 'Spawns an impact effect on the ground when you land'
+})
+
+LandedStyle = Breadcrumbs:CreateDropdown({
+	Name = 'Landed Style',
+	List = {'Shockwave', 'Burst', 'Dust', 'Crater', 'Pillar'},
+	Default = 'Shockwave',
+	Darker = true,
+	Visible = false
+})
+
+LandedSize = Breadcrumbs:CreateSlider({
+	Name = 'Landed Size',
 	Min = 1,
 	Max = 10,
 	Default = 4,
