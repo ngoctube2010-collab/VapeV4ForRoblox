@@ -54,5 +54,9 @@ jobs:
       run: |-
         cd ./VapeCompiled
         git add .
-        git commit -m "Updated Vape"
-        git push https://x-access-token:${{ secrets.VAPECOMPILED_PUSH }}@github.com/ngoctube2010-collab/VapeCompiled.git
+        if git diff --cached --quiet; then
+          echo "No changes to commit"
+        else
+          git commit -m "Updated Vape"
+          git push https://x-access-token:${{ secrets.VAPECOMPILED_PUSH }}@github.com/ngoctube2010-collab/VapeCompiled.git
+        fi
