@@ -34,10 +34,41 @@ local function removeItem(name)
 end
 
 local function removeAllItems()
-	for name, inst in appliedItems do
+	for name, inst in pairs(appliedItems) do
 		pcall(function() inst:Destroy() end)
+		appliedItems[name] = nil
 	end
-	table.clear(appliedItems)
+end
+
+-- Accessory names this module can create; used to clean leftovers from older sessions
+local managedNames = {
+	CustomHeadCosmetic = true,
+	CustomTorsoCosmetic = true,
+	CustomCape = true,
+	CustomArmCosmetic = true,
+	CustomMedalCosmetic = true,
+	GhillieSuit = true,
+}
+
+local function sweepLeftovers(char)
+	if not char then return end
+	for _, child in ipairs(char:GetChildren()) do
+		if managedNames[child.Name] then
+			pcall(function() child:Destroy() end)
+		end
+	end
+end
+
+-- The game names its own cosmetic clones "<Slot>AccessoriesCosmetic<N>".
+-- Clear those slots when we override them so old copies don't stack up.
+local function clearGameCosmeticSlot(char, slotName, count)
+	if not char then return end
+	for i = 1, count do
+		local old = char:FindFirstChild(slotName .. 'Cosmetic' .. i)
+		if old then
+			pcall(function() old:Destroy() end)
+		end
+	end
 end
 
 local function attachAccessory(char, acc)
@@ -90,6 +121,7 @@ local function applyCustomization()
 
 	-- Remove all previously applied custom items first
 	removeAllItems()
+	sweepLeftovers(char)
 
 	local vis = char:FindFirstChild('Visualised')
 	if vis then
@@ -218,6 +250,7 @@ local function applyCustomization()
 	if cosmeticsFolder then
 		-- Head Cosmetic (Gasmask, Goggles, Balaclava, etc.)
 		if HeadCosmeticDropdown and HeadCosmeticDropdown.Value ~= 'None' then
+			clearGameCosmeticSlot(char, 'HeadAccessories', 3)
 			local item = cosmeticsFolder:FindFirstChild(HeadCosmeticDropdown.Value)
 			if item and item:IsA('Accessory') then
 				local clone = item:Clone()
@@ -229,6 +262,7 @@ local function applyCustomization()
 
 		-- Torso Cosmetic (Bandages, Scarfs, Fourragere, Pouches, Jerkin)
 		if TorsoCosmeticDropdown and TorsoCosmeticDropdown.Value ~= 'None' then
+			clearGameCosmeticSlot(char, 'TorsoAccessories', 1)
 			local item = cosmeticsFolder:FindFirstChild(TorsoCosmeticDropdown.Value)
 			if item and item:IsA('Accessory') then
 				local clone = item:Clone()
@@ -240,6 +274,10 @@ local function applyCustomization()
 
 		-- Cape Mod (separate from torso cosmetic, can stack)
 		if CapeMod and CapeMod.Value ~= 'None' then
+			local oldGameCape = char:FindFirstChild('TorsoAccessoriesCosmetic2')
+			if oldGameCape then
+				pcall(function() oldGameCape:Destroy() end)
+			end
 			local item = cosmeticsFolder:FindFirstChild(CapeMod.Value)
 			if item and item:IsA('Accessory') then
 				local clone = item:Clone()
@@ -251,6 +289,7 @@ local function applyCustomization()
 
 		-- Arm Cosmetic (Gloves, Watch, Bandages)
 		if ArmCosmeticDropdown and ArmCosmeticDropdown.Value ~= 'None' then
+			clearGameCosmeticSlot(char, 'ArmAccessories', 2)
 			local item = cosmeticsFolder:FindFirstChild(ArmCosmeticDropdown.Value)
 			if item and item:IsA('Accessory') then
 				local clone = item:Clone()
@@ -262,6 +301,7 @@ local function applyCustomization()
 
 		-- Medal / Valor Cosmetic
 		if MedalCosmeticDropdown and MedalCosmeticDropdown.Value ~= 'None' then
+			clearGameCosmeticSlot(char, 'MedalAccessories', 5)
 			local item = cosmeticsFolder:FindFirstChild(MedalCosmeticDropdown.Value)
 			if item and item:IsA('Accessory') then
 				local clone = item:Clone()
@@ -272,32 +312,29 @@ local function applyCustomization()
 		end
 	end
 
-	-- Sync attributes on CustomizationSelections if present
+	-- Sync attributes on CustomizationSelections if present.
+	-- Setting them to nil when the dropdown is None prevents the game from
+	-- re-adding an old cosmetic on the next visualise/respawn.
 	pcall(function()
 		local customSelections = lplr:FindFirstChild('CustomizationSelections')
-		if customSelections then
-			local headAcc = customSelections:FindFirstChild('HeadAccessories')
-			if headAcc and HeadCosmeticDropdown and HeadCosmeticDropdown.Value ~= 'None' then
-				headAcc:SetAttribute('Cosmetic1', HeadCosmeticDropdown.Value)
-			end
-			local torsoAcc = customSelections:FindFirstChild('TorsoAccessories')
-			if torsoAcc then
-				if TorsoCosmeticDropdown and TorsoCosmeticDropdown.Value ~= 'None' then
-					torsoAcc:SetAttribute('Cosmetic1', TorsoCosmeticDropdown.Value)
+		if not customSelections then return end
+
+		local function setCosmetic(slotName, attribute, value)
+			local slot = customSelections:FindFirstChild(slotName)
+			if slot then
+				if value and value ~= 'None' and value ~= 'Default' then
+					slot:SetAttribute(attribute, value)
+				else
+					slot:SetAttribute(attribute, nil)
 				end
-				if CapeMod and CapeMod.Value ~= 'None' then
-					torsoAcc:SetAttribute('Cosmetic2', CapeMod.Value)
-				end
-			end
-			local armAcc = customSelections:FindFirstChild('ArmAccessories')
-			if armAcc and ArmCosmeticDropdown and ArmCosmeticDropdown.Value ~= 'None' then
-				armAcc:SetAttribute('Cosmetic1', ArmCosmeticDropdown.Value)
-			end
-			local medalAcc = customSelections:FindFirstChild('MedalAccessories')
-			if medalAcc and MedalCosmeticDropdown and MedalCosmeticDropdown.Value ~= 'None' then
-				medalAcc:SetAttribute('Cosmetic1', MedalCosmeticDropdown.Value)
 			end
 		end
+
+		setCosmetic('HeadAccessories', 'Cosmetic1', HeadCosmeticDropdown and HeadCosmeticDropdown.Value)
+		setCosmetic('TorsoAccessories', 'Cosmetic1', TorsoCosmeticDropdown and TorsoCosmeticDropdown.Value)
+		setCosmetic('TorsoAccessories', 'Cosmetic2', CapeMod and CapeMod.Value)
+		setCosmetic('ArmAccessories', 'Cosmetic1', ArmCosmeticDropdown and ArmCosmeticDropdown.Value)
+		setCosmetic('MedalAccessories', 'Cosmetic1', MedalCosmeticDropdown and MedalCosmeticDropdown.Value)
 	end)
 
 	if GhillieToggle.Enabled then
@@ -364,6 +401,7 @@ CustomizationChanger = vape.Categories.Utility:CreateModule({
 		else
 			-- Module disabled: remove everything we applied
 			removeAllItems()
+			sweepLeftovers(lplr.Character)
 		end
 	end,
 	Tooltip = 'Change your player uniform, hat, face, facial hair, cosmetics, cape, weapon skin, and armor.'
