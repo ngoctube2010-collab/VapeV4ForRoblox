@@ -5,6 +5,10 @@ local Role
 local Hat
 local FaceDropdown
 local FacialHairDropdown
+local HeadCosmeticDropdown
+local TorsoCosmeticDropdown
+local ArmCosmeticDropdown
+local MedalCosmeticDropdown
 local WeaponSkinDropdown
 local GhillieToggle
 local ArmorToggle
@@ -30,7 +34,14 @@ local function attachAccessory(char, acc)
 			weld.C1 = acc.AttachmentPoint or CFrame.new()
 			weld.Parent = head
 		else
-			acc.Parent = char
+			local hum = char:FindFirstChildOfClass('Humanoid')
+			if hum then
+				pcall(function()
+					hum:AddAccessory(acc)
+				end)
+			else
+				acc.Parent = char
+			end
 		end
 	end
 end
@@ -171,6 +182,93 @@ local function applyCustomization()
 		end
 	end
 
+	-- Cosmetics System (Head, Torso/Cape, Arm, Medal)
+	local cosmeticsFolder = Customization and Customization:FindFirstChild('Accessories') and Customization.Accessories:FindFirstChild('Cosmetics')
+	if cosmeticsFolder then
+		-- Head Cosmetic (Gasmask, Goggles, Balaclava, etc.)
+		if HeadCosmeticDropdown and HeadCosmeticDropdown.Value ~= 'None' then
+			local oldHeadCos = char:FindFirstChild('CustomHeadCosmetic')
+			if oldHeadCos then oldHeadCos:Destroy() end
+			local item = cosmeticsFolder:FindFirstChild(HeadCosmeticDropdown.Value)
+			if item and item:IsA('Accessory') then
+				local clone = item:Clone()
+				clone.Name = 'CustomHeadCosmetic'
+				attachAccessory(char, clone)
+			end
+		else
+			local oldHeadCos = char:FindFirstChild('CustomHeadCosmetic')
+			if oldHeadCos then oldHeadCos:Destroy() end
+		end
+
+		-- Torso / Cape Cosmetic
+		if TorsoCosmeticDropdown and TorsoCosmeticDropdown.Value ~= 'None' then
+			local oldTorsoCos = char:FindFirstChild('CustomTorsoCosmetic')
+			if oldTorsoCos then oldTorsoCos:Destroy() end
+			local item = cosmeticsFolder:FindFirstChild(TorsoCosmeticDropdown.Value)
+			if item and item:IsA('Accessory') then
+				local clone = item:Clone()
+				clone.Name = 'CustomTorsoCosmetic'
+				attachAccessory(char, clone)
+			end
+		else
+			local oldTorsoCos = char:FindFirstChild('CustomTorsoCosmetic')
+			if oldTorsoCos then oldTorsoCos:Destroy() end
+		end
+
+		-- Arm Cosmetic (Gloves, Watch, Bandages)
+		if ArmCosmeticDropdown and ArmCosmeticDropdown.Value ~= 'None' then
+			local oldArmCos = char:FindFirstChild('CustomArmCosmetic')
+			if oldArmCos then oldArmCos:Destroy() end
+			local item = cosmeticsFolder:FindFirstChild(ArmCosmeticDropdown.Value)
+			if item and item:IsA('Accessory') then
+				local clone = item:Clone()
+				clone.Name = 'CustomArmCosmetic'
+				attachAccessory(char, clone)
+			end
+		else
+			local oldArmCos = char:FindFirstChild('CustomArmCosmetic')
+			if oldArmCos then oldArmCos:Destroy() end
+		end
+
+		-- Medal / Valor Cosmetic
+		if MedalCosmeticDropdown and MedalCosmeticDropdown.Value ~= 'None' then
+			local oldMedalCos = char:FindFirstChild('CustomMedalCosmetic')
+			if oldMedalCos then oldMedalCos:Destroy() end
+			local item = cosmeticsFolder:FindFirstChild(MedalCosmeticDropdown.Value)
+			if item and item:IsA('Accessory') then
+				local clone = item:Clone()
+				clone.Name = 'CustomMedalCosmetic'
+				attachAccessory(char, clone)
+			end
+		else
+			local oldMedalCos = char:FindFirstChild('CustomMedalCosmetic')
+			if oldMedalCos then oldMedalCos:Destroy() end
+		end
+	end
+
+	-- Sync attributes on CustomizationSelections if present
+	pcall(function()
+		local customSelections = lplr:FindFirstChild('CustomizationSelections')
+		if customSelections then
+			local headAcc = customSelections:FindFirstChild('HeadAccessories')
+			if headAcc and HeadCosmeticDropdown and HeadCosmeticDropdown.Value ~= 'None' then
+				headAcc:SetAttribute('Cosmetic1', HeadCosmeticDropdown.Value)
+			end
+			local torsoAcc = customSelections:FindFirstChild('TorsoAccessories')
+			if torsoAcc and TorsoCosmeticDropdown and TorsoCosmeticDropdown.Value ~= 'None' then
+				torsoAcc:SetAttribute('Cosmetic1', TorsoCosmeticDropdown.Value)
+			end
+			local armAcc = customSelections:FindFirstChild('ArmAccessories')
+			if armAcc and ArmCosmeticDropdown and ArmCosmeticDropdown.Value ~= 'None' then
+				armAcc:SetAttribute('Cosmetic1', ArmCosmeticDropdown.Value)
+			end
+			local medalAcc = customSelections:FindFirstChild('MedalAccessories')
+			if medalAcc and MedalCosmeticDropdown and MedalCosmeticDropdown.Value ~= 'None' then
+				medalAcc:SetAttribute('Cosmetic1', MedalCosmeticDropdown.Value)
+			end
+		end
+	end)
+
 	if GhillieToggle.Enabled then
 		local oldGhillie = char:FindFirstChild('GhillieSuit')
 		if oldGhillie then oldGhillie:Destroy() end
@@ -236,7 +334,7 @@ CustomizationChanger = vape.Categories.Utility:CreateModule({
 			end))
 		end
 	end,
-	Tooltip = 'Change your player uniform, hat, face, facial hair, weapon skin, and armor.'
+	Tooltip = 'Change your player uniform, hat, face, facial hair, cosmetics, weapon skin, and armor.'
 })
 
 Nation = CustomizationChanger:CreateDropdown({
@@ -365,6 +463,105 @@ FacialHairDropdown = CustomizationChanger:CreateDropdown({
 		'Walrus Moustache'
 	},
 	Default = 'Default',
+	Function = function()
+		if CustomizationChanger.Enabled then
+			applyCustomization()
+		end
+	end
+})
+
+HeadCosmeticDropdown = CustomizationChanger:CreateDropdown({
+	Name = 'Head Cosmetic',
+	List = {
+		'None',
+		'Gasmask',
+		'M2GasMask',
+		'Tipo Ad Imbuto GasMask',
+		'Balaclava',
+		'Bandana',
+		'Goggles',
+		'Aviation Goggles',
+		'Inuit Snow Goggles',
+		"Dead Men's Goggles",
+		"Dead Men's Mask",
+		'HalloweenSkullMask',
+		'SplatterMask',
+		'Glasses',
+		'Monocle',
+		'Eyepatch',
+		'Eye Bandage',
+		'Jaw Bandage',
+		'Wheat',
+		'Woven Helmet'
+	},
+	Default = 'None',
+	Function = function()
+		if CustomizationChanger.Enabled then
+			applyCustomization()
+		end
+	end
+})
+
+TorsoCosmeticDropdown = CustomizationChanger:CreateDropdown({
+	Name = 'Cape & Torso Cosmetic',
+	List = {
+		'None',
+		'Cape',
+		'Black Pelt Cape',
+		'Grizzly Pelt Cape',
+		'Polar Pelt Cape',
+		'HalloweenTatteredCape',
+		'Season1 Royal Cape',
+		'USIndependenceCape',
+		'OvercoatCape',
+		"Dead Men's Cape",
+		'LeatherJerkin',
+		'Chest Bandage',
+		'Stomach Bandage',
+		'Scarf Large',
+		'Scarf Small',
+		'Fourragere Red',
+		'Fourragere Red&Green',
+		'Fourragere Yellow&Green',
+		'Bratwurst Bandolier',
+		'GrenadePouches'
+	},
+	Default = 'None',
+	Function = function()
+		if CustomizationChanger.Enabled then
+			applyCustomization()
+		end
+	end
+})
+
+ArmCosmeticDropdown = CustomizationChanger:CreateDropdown({
+	Name = 'Arm Cosmetic',
+	List = {
+		'None',
+		'Glove Left',
+		'Glove Right',
+		'Wrist Watch',
+		'Left Arm Bandage',
+		'Right Arm Bandage'
+	},
+	Default = 'None',
+	Function = function()
+		if CustomizationChanger.Enabled then
+			applyCustomization()
+		end
+	end
+})
+
+MedalCosmeticDropdown = CustomizationChanger:CreateDropdown({
+	Name = 'Medal & Valor',
+	List = {
+		'None',
+		'Service Medal',
+		'GoldValorAccessory',
+		'SilverValorAccessory',
+		'Gold Aiguillette'
+	},
+	Default = 'None',
 	Function = function()
 		if CustomizationChanger.Enabled then
 			applyCustomization()
