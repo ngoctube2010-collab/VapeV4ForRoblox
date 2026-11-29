@@ -9,3 +9,7 @@ Thumbs.db
 *.tmp
 .agent/
 .papelera/
+MEMORIA.md
+adjuntos/
+_rsdump_inspect/
+RSDump*/
