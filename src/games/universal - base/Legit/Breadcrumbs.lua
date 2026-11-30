@@ -15,7 +15,6 @@ local LandedSize
 
 local trail, point, point2
 local emitter, particlePoint
-local auraOrb1, auraOrb2
 local folder
 local activeEffects = {}
 local lastPos = Vector3.zero
@@ -311,7 +310,7 @@ end
 
 local function updateVisibility()
 	local isTrail = Type and Type.Value == 'Trail'
-	local isParticles = Type and (Type.Value == 'Particles' or Type.Value == 'Aura')
+	local isParticles = Type and Type.Value == 'Particles'
 	local isCustomParticle = isParticles and ParticleStyle and ParticleStyle.Value == 'Custom'
 
 	if Texture and Texture.Object then
@@ -361,16 +360,14 @@ Breadcrumbs = vape.Legit:CreateModule({
 				Breadcrumbs:Clean(trail)
 				Breadcrumbs:Clean(point)
 				Breadcrumbs:Clean(point2)
-			elseif mode == 'Particles' or mode == 'Aura' then
+			elseif mode == 'Particles' then
 				particlePoint = Instance.new('Attachment')
-				particlePoint.Position = mode == 'Aura' and Vector3.new(0, 0, 0) or Vector3.new(0, -2.7, 0)
+				particlePoint.Position = Vector3.new(0, -2.7, 0)
 				emitter = Instance.new('ParticleEmitter')
 				emitter.Texture = getParticleTexture()
 				emitter.Lifetime = NumberRange.new(math.max(Lifetime.Value * 0.4, 0.2), Lifetime.Value)
-				emitter.Rate = mode == 'Aura' and 35 or 25
-				emitter.Speed = mode == 'Aura' and NumberRange.new(1.5, 3.5) or NumberRange.new(0, 1.5)
-				emitter.SpreadAngle = mode == 'Aura' and Vector2.new(180, 180) or Vector2.zero
-				emitter.Drag = mode == 'Aura' and 3 or 0
+				emitter.Rate = 25
+				emitter.Speed = NumberRange.new(0, 1.5)
 				emitter.Size = NumberSequence.new({
 					NumberSequenceKeypoint.new(0, Thickness.Value * 2 + 0.2),
 					NumberSequenceKeypoint.new(1, 0)
@@ -411,49 +408,6 @@ Breadcrumbs = vape.Legit:CreateModule({
 
 				if curMode == 'Particles' and emitter then
 					emitter.Enabled = root.Velocity.Magnitude > 0.8
-				elseif curMode == 'Aura' then
-					if emitter then emitter.Enabled = true end
-					local t = now * 3
-					local orbRadius = Thickness.Value * 2 + 1.8
-					local orb1Pos = root.Position + Vector3.new(math.cos(t) * orbRadius, math.sin(t * 1.5) * 0.4, math.sin(t) * orbRadius)
-					local orb2Pos = root.Position + Vector3.new(math.cos(t + math.pi) * orbRadius, -math.sin(t * 1.5) * 0.4, math.sin(t + math.pi) * orbRadius)
-
-					if not auraOrb1 then
-						auraOrb1 = Instance.new('Part')
-						auraOrb1.Shape = Enum.PartType.Ball
-						auraOrb1.Material = Enum.Material.Neon
-						auraOrb1.Size = Vector3.new(0.35, 0.35, 0.35)
-						auraOrb1.Color = Color3.fromHSV(FadeIn.Hue, FadeIn.Sat, FadeIn.Value)
-						auraOrb1.Anchored = true
-						auraOrb1.CanCollide = false
-						auraOrb1.CanQuery = false
-						auraOrb1.CanTouch = false
-						auraOrb1.CastShadow = false
-						auraOrb1.Parent = folder or gameCamera
-						Breadcrumbs:Clean(auraOrb1)
-					end
-					if not auraOrb2 then
-						auraOrb2 = Instance.new('Part')
-						auraOrb2.Shape = Enum.PartType.Ball
-						auraOrb2.Material = Enum.Material.Neon
-						auraOrb2.Size = Vector3.new(0.35, 0.35, 0.35)
-						auraOrb2.Color = Color3.fromHSV(FadeOut.Hue, FadeOut.Sat, FadeOut.Value)
-						auraOrb2.Anchored = true
-						auraOrb2.CanCollide = false
-						auraOrb2.CanQuery = false
-						auraOrb2.CanTouch = false
-						auraOrb2.CastShadow = false
-						auraOrb2.Parent = folder or gameCamera
-						Breadcrumbs:Clean(auraOrb2)
-					end
-					if auraOrb1 then
-						auraOrb1.Position = orb1Pos
-						auraOrb1.Color = Color3.fromHSV(FadeIn.Hue, FadeIn.Sat, FadeIn.Value)
-					end
-					if auraOrb2 then
-						auraOrb2.Position = orb2Pos
-						auraOrb2.Color = Color3.fromHSV(FadeOut.Hue, FadeOut.Sat, FadeOut.Value)
-					end
 				elseif curMode == 'Dots' then
 					local dist = (root.Position - lastPos).Magnitude
 					if dist >= (Thickness.Value * 1.5 + 1.2) then
@@ -602,8 +556,6 @@ Breadcrumbs = vape.Legit:CreateModule({
 			point2 = nil
 			emitter = nil
 			particlePoint = nil
-			auraOrb1 = nil
-			auraOrb2 = nil
 			if folder then
 				folder:Destroy()
 				folder = nil
@@ -615,7 +567,7 @@ Breadcrumbs = vape.Legit:CreateModule({
 
 Type = Breadcrumbs:CreateDropdown({
 	Name = 'Type',
-	List = {'Trail', 'Particles', 'Dots', 'Rings', 'AfterImage', 'Line', 'Aura'},
+	List = {'Trail', 'Particles', 'Dots', 'Rings', 'AfterImage', 'Line'},
 	Function = function()
 		updateVisibility()
 		if Breadcrumbs.Enabled then
@@ -623,7 +575,7 @@ Type = Breadcrumbs:CreateDropdown({
 			Breadcrumbs:Toggle()
 		end
 	end,
-	Tooltip = 'Trail - Classic ribbon trail\nParticles - Emits particles behind player\nDots - Glowing spheres along your path\nRings - Expanding ground rings\nAfterImage - Transparent character clones\nLine - 3D line connecting path points\nAura - Swirling energy & orbiting orbs'
+	Tooltip = 'Trail - Classic ribbon trail\nParticles - Emits particles behind player\nDots - Glowing spheres along your path\nRings - Expanding ground rings\nAfterImage - Transparent character clones\nLine - 3D line connecting path points'
 })
 
 ParticleStyle = Breadcrumbs:CreateDropdown({
