@@ -46,17 +46,57 @@ run(function()
 		return inputService:GetMouseLocation()
 	end
 
-	local function getTargetPosition(entity, targetPart)
-		local pos = targetPart.Position
-		local isBT = false
-		if TargetBacktrack and TargetBacktrack.Enabled and vape.BacktrackTargets then
-			local btCF = vape.BacktrackTargets[entity.Character]
-			if btCF and entity.RootPart then
-				pos = btCF.Position + (targetPart.Position - entity.RootPart.Position)
-				isBT = true
+	local function getBacktrackEntity(origin, obj, targetPartName)
+		if not TargetBacktrack or not TargetBacktrack.Enabled or not vape.BacktrackTargets then
+			return nil
+		end
+
+		local mousePos = getMousePosition()
+		local bestEntity, bestPos, bestDist = nil, nil, Range.Value
+
+		for _, entity in entitylib.List do
+			if not entity.Targetable or not entity.Character or not entity.RootPart then continue end
+			if not Target.Players.Enabled and entity.Player then continue end
+			if not Target.NPCs.Enabled and entity.NPC then continue end
+			if not entitylib.isVulnerable(entity) then continue end
+
+			local bt = vape.BacktrackTargets[entity.Character]
+			local btCF = bt and (typeof(bt) == 'table' and bt.CFrame or typeof(bt) == 'CFrame' and bt)
+			if not btCF then continue end
+
+			local hovered = typeof(bt) == 'table' and bt.Hovered
+			local btPos = btCF.Position
+			if targetPartName == 'Head' then
+				btPos = btPos + Vector3.new(0, 1.5, 0)
+			end
+
+			if Mode.Value == 'Mouse' then
+				local screenPos, onScreen = gameCamera:WorldToViewportPoint(btPos)
+				if onScreen then
+					local mag = (mousePos - Vector2.new(screenPos.X, screenPos.Y)).Magnitude
+					if hovered or mag <= bestDist then
+						if Target.Walls.Enabled and entitylib.Wallcheck(origin, entity[targetPartName].Position, obj or true) then
+							continue
+						end
+						bestDist = hovered and 0 or mag
+						bestEntity = entity
+						bestPos = btPos
+					end
+				end
+			else
+				local mag = (origin - btPos).Magnitude
+				if mag <= bestDist then
+					if Target.Walls.Enabled and entitylib.Wallcheck(origin, entity[targetPartName].Position, obj or true) then
+						continue
+					end
+					bestDist = mag
+					bestEntity = entity
+					bestPos = btPos
+				end
 			end
 		end
-		return pos, isBT
+
+		return bestEntity, bestPos
 	end
 
 	local function getTarget(origin, obj, ignoreChance)
@@ -65,6 +105,7 @@ run(function()
 		end
 
 		local targetPart = (rand.NextNumber(rand, 0, 100) < (AutoFire.Enabled and 100 or HeadshotChance.Value)) and 'Head' or 'RootPart'
+		local btEntity, btPos = getBacktrackEntity(origin, obj, targetPart)
 		local entity = entitylib['Entity'..Mode.Value]({
 			Range = Range.Value,
 			Wallcheck = Target.Walls.Enabled and (obj or true) or nil,
@@ -74,6 +115,14 @@ run(function()
 			NPCs = Target.NPCs.Enabled
 		})
 
+		local isBT = false
+		if not entity and btEntity then
+			entity = btEntity
+			isBT = true
+		elseif entity and btEntity and btEntity == entity then
+			isBT = true
+		end
+
 		if entity then
 			targetinfo.Targets[entity] = os.clock() + 1
 
@@ -82,17 +131,18 @@ run(function()
 				ProjectileRaycast.CollisionGroup = entity[targetPart].CollisionGroup
 			end
 
-			local targetPos, isBT = getTargetPosition(entity, entity[targetPart])
+			local hitPos = entity[targetPart].Position
+			local debugPos = isBT and btPos or hitPos
 			if not ignoreChance then
 				lastDebugInfo = {
 					Entity = entity,
 					Part = targetPart,
-					Pos = targetPos,
+					Pos = debugPos,
 					IsBT = isBT,
 					Time = os.clock()
 				}
 			end
-			return entity, entity[targetPart], origin, targetPos, isBT
+			return entity, entity[targetPart], origin, hitPos, isBT, debugPos
 		end
 
 		return nil
@@ -334,11 +384,11 @@ run(function()
 						dbgPos = info.Pos
 						dbgBT = info.IsBT
 					else
-						local e, p, _, pos, bt = getTarget(gameCamera.CFrame.Position, nil, true)
+						local e, p, _, pos, bt, dbgP = getTarget(gameCamera.CFrame.Position, nil, true)
 						if e and p then
 							dbgEntity = e
 							dbgPart = p.Name
-							dbgPos = pos
+							dbgPos = dbgP or pos
 							dbgBT = bt
 						end
 					end
