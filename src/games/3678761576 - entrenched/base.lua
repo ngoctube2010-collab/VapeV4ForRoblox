@@ -122,6 +122,6 @@ local function collection(tags, module, customadd, customremove)
 	return objs, cleanFunc
 end
 
-for _, v in {'AutoClicker', 'TriggerBot', 'HitBoxes', 'Killaura', 'SilentAim'} do
+for _, v in {'AutoClicker', 'TriggerBot', 'HitBoxes', 'Killaura'} do
 	vape:Remove(v)
 end
