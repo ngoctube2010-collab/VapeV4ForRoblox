@@ -21,11 +21,9 @@ jobs:
         token: ${{ secrets.VAPECOMPILED_PUSH }}
         path: "./VapeCompiled"
 
-    - name: Clone bundler
-      uses: actions/checkout@v6
-      with:
-        repository: 7GrandDadPGN/VapeBundler
-        path: "./VapeBundler"
+    - name: Prepare bundler
+      run: |-
+        cp -r ./.github/workflows/VapeBundler ./VapeBundler
 
     - name: Copy bundler configuration
       run: |-
