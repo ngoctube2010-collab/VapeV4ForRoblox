@@ -13,6 +13,8 @@ local ghosts = {}
 local hooked = false
 local oldNamecall
 
+vape.BacktrackTargets = vape.BacktrackTargets or {}
+
 local function removeGhost(char)
 	local ghost = ghosts[char]
 	if ghost then
@@ -22,6 +24,9 @@ local function removeGhost(char)
 		ghosts[char] = nil
 	end
 	history[char] = nil
+	if vape.BacktrackTargets then
+		vape.BacktrackTargets[char] = nil
+	end
 end
 
 local function updateGhostVisual(entity, cf, size)
@@ -230,6 +235,7 @@ Backtrack = vape.Categories.Combat:CreateModule({
 							ghosts[char].BestCFrame = nil
 							if ghosts[char].Box then ghosts[char].Box.Parent = nil end
 						end
+						vape.BacktrackTargets[char] = nil
 						continue
 					end
 
@@ -244,6 +250,7 @@ Backtrack = vape.Categories.Combat:CreateModule({
 								ghosts[char].BestCFrame = targetCF
 								ghosts[char].Size = size
 							end
+							vape.BacktrackTargets[char] = targetCF
 
 							if Mode.Value == 'Position' then
 								if not Targets.Walls.Enabled or not entitylib.Wallcheck(localPos, targetCF.Position) then
@@ -263,6 +270,9 @@ Backtrack = vape.Categories.Combat:CreateModule({
 						elseif ghosts[char] then
 							ghosts[char].BestCFrame = nil
 							if ghosts[char].Box then ghosts[char].Box.Parent = nil end
+							vape.BacktrackTargets[char] = nil
+						else
+							vape.BacktrackTargets[char] = nil
 						end
 					end
 				end
@@ -280,6 +290,7 @@ Backtrack = vape.Categories.Combat:CreateModule({
 			for char in ghosts do
 				removeGhost(char)
 			end
+			table.clear(vape.BacktrackTargets)
 		end
 	end,
 	Tooltip = 'Allows hitting enemies at their previous recorded positions'

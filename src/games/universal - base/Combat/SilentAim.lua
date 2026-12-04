@@ -24,6 +24,10 @@ run(function()
 	local Projectile
 	local ProjectileSpeed
 	local ProjectileGravity
+	local TargetBacktrack
+	local DebugToggle
+	local DebugLine, DebugDot, DebugText
+	local lastDebugInfo = {}
 	local RaycastWhitelist = RaycastParams.new()
 	RaycastWhitelist.FilterType = Enum.RaycastFilterType.Include
 	local ProjectileRaycast = RaycastParams.new()
@@ -42,8 +46,21 @@ run(function()
 		return inputService:GetMouseLocation()
 	end
 
-	local function getTarget(origin, obj)
-		if rand.NextNumber(rand, 0, 100) > (AutoFire.Enabled and 100 or HitChance.Value) then
+	local function getTargetPosition(entity, targetPart)
+		local pos = targetPart.Position
+		local isBT = false
+		if TargetBacktrack and TargetBacktrack.Enabled and vape.BacktrackTargets then
+			local btCF = vape.BacktrackTargets[entity.Character]
+			if btCF and entity.RootPart then
+				pos = btCF.Position + (targetPart.Position - entity.RootPart.Position)
+				isBT = true
+			end
+		end
+		return pos, isBT
+	end
+
+	local function getTarget(origin, obj, ignoreChance)
+		if not ignoreChance and rand.NextNumber(rand, 0, 100) > (AutoFire.Enabled and 100 or HitChance.Value) then
 			return
 		end
 
@@ -64,9 +81,21 @@ run(function()
 				ProjectileRaycast.FilterDescendantsInstances = {gameCamera, entity.Character}
 				ProjectileRaycast.CollisionGroup = entity[targetPart].CollisionGroup
 			end
+
+			local targetPos, isBT = getTargetPosition(entity, entity[targetPart])
+			if not ignoreChance then
+				lastDebugInfo = {
+					Entity = entity,
+					Part = targetPart,
+					Pos = targetPos,
+					IsBT = isBT,
+					Time = os.clock()
+				}
+			end
+			return entity, entity[targetPart], origin, targetPos, isBT
 		end
 
-		return entity, entity and entity[targetPart], origin
+		return nil
 	end
 
 	local Hooks = {
@@ -77,7 +106,7 @@ run(function()
 					return
 				end
 
-				local entity, targetPart, origin = getTarget(args[1].Origin, {args[2]})
+				local entity, targetPart, origin, targetPos = getTarget(args[1].Origin, {args[2]})
 				if not entity then
 					return
 				end
@@ -85,13 +114,13 @@ run(function()
 				if Wallbang.Enabled then
 					return {
 						targetPart,
-						targetPart.Position,
+						targetPos,
 						targetPart.GetClosestPointOnSurface(targetPart, origin),
 						targetPart.Material
 					}
 				end
 
-				args[1] = Ray.new(origin, CFrame.lookAt(origin, targetPart.Position).LookVector * args[1].Direction.Magnitude)
+				args[1] = Ray.new(origin, CFrame.lookAt(origin, targetPos).LookVector * args[1].Direction.Magnitude)
 			end
 		},
 		Raycast = {
@@ -105,12 +134,12 @@ run(function()
 					return
 				end
 
-				local entity, targetPart, origin = getTarget(args[1])
+				local entity, targetPart, origin, targetPos = getTarget(args[1])
 				if not entity then
 					return
 				end
 
-				args[2] = CFrame.lookAt(origin, targetPart.Position).LookVector * args[2].Magnitude
+				args[2] = CFrame.lookAt(origin, targetPos).LookVector * args[2].Magnitude
 				if Wallbang.Enabled then
 					RaycastWhitelist.FilterDescendantsInstances = {targetPart}
 					args[3] = RaycastWhitelist
@@ -124,14 +153,14 @@ run(function()
 					return
 				end
 
-				local entity, targetPart, origin = getTarget(gameCamera.CFrame.Position)
+				local entity, targetPart, origin, targetPos = getTarget(gameCamera.CFrame.Position)
 				if not entity then
 					return
 				end
 
-				local direction = CFrame.lookAt(origin, targetPart.Position)
+				local direction = CFrame.lookAt(origin, targetPos)
 				if Projectile.Enabled then
-					local calc = prediction.SolveTrajectory(origin, ProjectileSpeed.Value, ProjectileGravity.Value, targetPart.Position, targetPart.Velocity, workspace.Gravity, entity.HipHeight, nil, ProjectileRaycast)
+					local calc = prediction.SolveTrajectory(origin, ProjectileSpeed.Value, ProjectileGravity.Value, targetPos, targetPart.Velocity, workspace.Gravity, entity.HipHeight, nil, ProjectileRaycast)
 					if not calc then
 						return
 					end
@@ -151,20 +180,20 @@ run(function()
 					return
 				end
 
-				local entity, targetPart, origin = getTarget(args[1])
+				local entity, targetPart, origin, targetPos = getTarget(args[1])
 				if not entity then
 					return
 				end
 
 				if Projectile.Enabled then
-					local calc = prediction.SolveTrajectory(origin, ProjectileSpeed.Value, ProjectileGravity.Value, targetPart.Position, targetPart.Velocity, workspace.Gravity, entity.HipHeight, nil, ProjectileRaycast)
+					local calc = prediction.SolveTrajectory(origin, ProjectileSpeed.Value, ProjectileGravity.Value, targetPos, targetPart.Velocity, workspace.Gravity, entity.HipHeight, nil, ProjectileRaycast)
 					if not calc then
 						return
 					end
 
 					args[2] = CFrame.lookAt(origin, calc).LookVector * args[2].Magnitude
 				else
-					args[2] = CFrame.lookAt(origin, targetPart.Position).LookVector * args[2].Magnitude
+					args[2] = CFrame.lookAt(origin, targetPos).LookVector * args[2].Magnitude
 				end
 			end,
 			NoNamecall = true
@@ -215,10 +244,10 @@ run(function()
 				if Method.Value == 'TaskScheduler' then
 					local old
 					SilentAim:Clean(runService.PostSimulation:Connect(function()
-						local entity, targetPart = getTarget(gameCamera.CFrame.Position)
+						local entity, _, _, targetPos = getTarget(gameCamera.CFrame.Position)
 						if entity then
 							old = gameCamera.CFrame
-							gameCamera.CFrame = CFrame.lookAt(gameCamera.CFrame.Position, targetPart.Position)
+							gameCamera.CFrame = CFrame.lookAt(gameCamera.CFrame.Position, targetPos)
 						end
 					end))
 
@@ -284,11 +313,70 @@ run(function()
 					(didOth and oth.unhook or restorefunction)(getrawmetatable(game).__namecall)
 					oldnamecall = nil
 				end
+
+				if DebugLine then DebugLine.Visible = false end
+				if DebugDot then DebugDot.Visible = false end
+				if DebugText then DebugText.Visible = false end
+				table.clear(lastDebugInfo)
 			end
 
 			repeat
 				if CircleObject then
 					CircleObject.Position = getMousePosition()
+				end
+
+				if DebugToggle and DebugToggle.Enabled and DebugText then
+					local info = lastDebugInfo.Time and (os.clock() - lastDebugInfo.Time) < 0.35 and lastDebugInfo or nil
+					local dbgEntity, dbgPart, dbgPos, dbgBT
+					if info and info.Entity and info.Entity.Character then
+						dbgEntity = info.Entity
+						dbgPart = info.Part
+						dbgPos = info.Pos
+						dbgBT = info.IsBT
+					else
+						local e, p, _, pos, bt = getTarget(gameCamera.CFrame.Position, nil, true)
+						if e and p then
+							dbgEntity = e
+							dbgPart = p.Name
+							dbgPos = pos
+							dbgBT = bt
+						end
+					end
+
+					if dbgEntity and dbgPos then
+						local dist = entitylib.isAlive and math.round((dbgPos - entitylib.character.RootPart.Position).Magnitude) or 0
+						local name = dbgEntity.Player and dbgEntity.Player.Name or dbgEntity.Character.Name
+						local modeTag = dbgBT and '[BT]' or '[LIVE]'
+						local col = dbgBT and Color3.fromRGB(0, 220, 255) or Color3.fromRGB(100, 255, 100)
+
+						DebugText.Text = string.format('SilentAim | %s | %s (%s) %d studs %s', Method.Value, name, tostring(dbgPart), dist, modeTag)
+						DebugText.Color = col
+						DebugText.Position = Vector2.new(16, 120)
+						DebugText.Visible = true
+
+						local screenPos, onScreen = gameCamera:WorldToViewportPoint(dbgPos)
+						if onScreen then
+							local mPos = getMousePosition()
+							DebugLine.From = mPos
+							DebugLine.To = Vector2.new(screenPos.X, screenPos.Y)
+							DebugLine.Color = col
+							DebugLine.Visible = true
+
+							DebugDot.Position = Vector2.new(screenPos.X, screenPos.Y)
+							DebugDot.Color = col
+							DebugDot.Visible = true
+						else
+							DebugLine.Visible = false
+							DebugDot.Visible = false
+						end
+					else
+						DebugText.Text = string.format('SilentAim | %s | Target: None', Method.Value)
+						DebugText.Color = Color3.fromRGB(255, 180, 80)
+						DebugText.Position = Vector2.new(16, 120)
+						DebugText.Visible = true
+						DebugLine.Visible = false
+						DebugDot.Visible = false
+					end
 				end
 
 				if AutoFire.Enabled then
@@ -557,5 +645,44 @@ run(function()
 		Default = 192.6,
 		Darker = true,
 		Visible = false
+	})
+	TargetBacktrack = SilentAim:CreateToggle({
+		Name = 'Target Backtrack',
+		Default = true,
+		Tooltip = 'Aims at Backtrack ghost positions when Backtrack is enabled'
+	})
+	DebugToggle = SilentAim:CreateToggle({
+		Name = 'Debug',
+		Function = function(callback)
+			if callback then
+				if Drawing then
+					if not DebugLine then
+						DebugLine = Drawing.new('Line')
+						DebugLine.Thickness = 1.5
+						DebugLine.Transparency = 0.85
+					end
+					if not DebugDot then
+						DebugDot = Drawing.new('Circle')
+						DebugDot.Radius = 4
+						DebugDot.Filled = true
+						DebugDot.NumSides = 24
+						DebugDot.Transparency = 0.9
+					end
+					if not DebugText then
+						DebugText = Drawing.new('Text')
+						DebugText.Size = 16
+						DebugText.Outline = true
+						DebugText.Center = false
+					end
+				end
+			else
+				pcall(function()
+					if DebugLine then DebugLine.Visible = false; DebugLine:Remove(); DebugLine = nil end
+					if DebugDot then DebugDot.Visible = false; DebugDot:Remove(); DebugDot = nil end
+					if DebugText then DebugText.Visible = false; DebugText:Remove(); DebugText = nil end
+				end)
+			end
+		end,
+		Tooltip = 'Shows live target, distance, hook method, and [BT]/[LIVE] indicator'
 	})
 end)
