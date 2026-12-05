@@ -24,7 +24,6 @@ run(function()
 	local Projectile
 	local ProjectileSpeed
 	local ProjectileGravity
-	local TargetBacktrack
 	local DebugToggle
 	local DebugLine, DebugDot, DebugText
 	local lastDebugInfo = {}
@@ -46,66 +45,12 @@ run(function()
 		return inputService:GetMouseLocation()
 	end
 
-	local function getBacktrackEntity(origin, obj, targetPartName)
-		if not TargetBacktrack or not TargetBacktrack.Enabled or not vape.BacktrackTargets then
-			return nil
-		end
-
-		local mousePos = getMousePosition()
-		local bestEntity, bestPos, bestDist = nil, nil, Range.Value
-
-		for _, entity in entitylib.List do
-			if not entity.Targetable or not entity.Character or not entity.RootPart then continue end
-			if not Target.Players.Enabled and entity.Player then continue end
-			if not Target.NPCs.Enabled and entity.NPC then continue end
-			if not entitylib.isVulnerable(entity) then continue end
-
-			local bt = vape.BacktrackTargets[entity.Character]
-			local btCF = bt and (typeof(bt) == 'table' and bt.CFrame or typeof(bt) == 'CFrame' and bt)
-			if not btCF then continue end
-
-			local hovered = typeof(bt) == 'table' and bt.Hovered
-			local btPos = btCF.Position
-			if targetPartName == 'Head' then
-				btPos = btPos + Vector3.new(0, 1.5, 0)
-			end
-
-			if Mode.Value == 'Mouse' then
-				local screenPos, onScreen = gameCamera:WorldToViewportPoint(btPos)
-				if onScreen then
-					local mag = (mousePos - Vector2.new(screenPos.X, screenPos.Y)).Magnitude
-					if hovered or mag <= bestDist then
-						if Target.Walls.Enabled and entitylib.Wallcheck(origin, entity[targetPartName].Position, obj or true) then
-							continue
-						end
-						bestDist = hovered and 0 or mag
-						bestEntity = entity
-						bestPos = btPos
-					end
-				end
-			else
-				local mag = (origin - btPos).Magnitude
-				if mag <= bestDist then
-					if Target.Walls.Enabled and entitylib.Wallcheck(origin, entity[targetPartName].Position, obj or true) then
-						continue
-					end
-					bestDist = mag
-					bestEntity = entity
-					bestPos = btPos
-				end
-			end
-		end
-
-		return bestEntity, bestPos
-	end
-
 	local function getTarget(origin, obj, ignoreChance)
 		if not ignoreChance and rand.NextNumber(rand, 0, 100) > (AutoFire.Enabled and 100 or HitChance.Value) then
 			return
 		end
 
 		local targetPart = (rand.NextNumber(rand, 0, 100) < (AutoFire.Enabled and 100 or HeadshotChance.Value)) and 'Head' or 'RootPart'
-		local btEntity, btPos = getBacktrackEntity(origin, obj, targetPart)
 		local entity = entitylib['Entity'..Mode.Value]({
 			Range = Range.Value,
 			Wallcheck = Target.Walls.Enabled and (obj or true) or nil,
@@ -114,14 +59,6 @@ run(function()
 			Players = Target.Players.Enabled,
 			NPCs = Target.NPCs.Enabled
 		})
-
-		local isBT = false
-		if not entity and btEntity then
-			entity = btEntity
-			isBT = true
-		elseif entity and btEntity and btEntity == entity then
-			isBT = true
-		end
 
 		if entity then
 			targetinfo.Targets[entity] = os.clock() + 1
@@ -132,17 +69,15 @@ run(function()
 			end
 
 			local hitPos = entity[targetPart].Position
-			local debugPos = isBT and btPos or hitPos
 			if not ignoreChance then
 				lastDebugInfo = {
 					Entity = entity,
 					Part = targetPart,
-					Pos = debugPos,
-					IsBT = isBT,
+					Pos = hitPos,
 					Time = os.clock()
 				}
 			end
-			return entity, entity[targetPart], origin, hitPos, isBT, debugPos
+			return entity, entity[targetPart], origin, hitPos
 		end
 
 		return nil
@@ -377,29 +312,26 @@ run(function()
 
 				if DebugToggle and DebugToggle.Enabled and DebugText then
 					local info = lastDebugInfo.Time and (os.clock() - lastDebugInfo.Time) < 0.35 and lastDebugInfo or nil
-					local dbgEntity, dbgPart, dbgPos, dbgBT
+					local dbgEntity, dbgPart, dbgPos
 					if info and info.Entity and info.Entity.Character then
 						dbgEntity = info.Entity
 						dbgPart = info.Part
 						dbgPos = info.Pos
-						dbgBT = info.IsBT
 					else
-						local e, p, _, pos, bt, dbgP = getTarget(gameCamera.CFrame.Position, nil, true)
+						local e, p, _, pos = getTarget(gameCamera.CFrame.Position, nil, true)
 						if e and p then
 							dbgEntity = e
 							dbgPart = p.Name
-							dbgPos = dbgP or pos
-							dbgBT = bt
+							dbgPos = pos
 						end
 					end
 
 					if dbgEntity and dbgPos then
 						local dist = entitylib.isAlive and math.round((dbgPos - entitylib.character.RootPart.Position).Magnitude) or 0
 						local name = dbgEntity.Player and dbgEntity.Player.Name or dbgEntity.Character.Name
-						local modeTag = dbgBT and '[BT]' or '[LIVE]'
-						local col = dbgBT and Color3.fromRGB(0, 220, 255) or Color3.fromRGB(100, 255, 100)
+						local col = Color3.fromRGB(100, 255, 100)
 
-						DebugText.Text = string.format('SilentAim | %s | %s (%s) %d studs %s', Method.Value, name, tostring(dbgPart), dist, modeTag)
+						DebugText.Text = string.format('SilentAim | %s | %s (%s) %d studs', Method.Value, name, tostring(dbgPart), dist)
 						DebugText.Color = col
 						DebugText.Position = Vector2.new(16, 120)
 						DebugText.Visible = true
@@ -696,11 +628,6 @@ run(function()
 		Darker = true,
 		Visible = false
 	})
-	TargetBacktrack = SilentAim:CreateToggle({
-		Name = 'Target Backtrack',
-		Default = true,
-		Tooltip = 'Aims at Backtrack ghost positions when Backtrack is enabled'
-	})
 	DebugToggle = SilentAim:CreateToggle({
 		Name = 'Debug',
 		Function = function(callback)
@@ -733,6 +660,6 @@ run(function()
 				end)
 			end
 		end,
-		Tooltip = 'Shows live target, distance, hook method, and [BT]/[LIVE] indicator'
+		Tooltip = 'Shows live target, distance, hook method, and tracer line'
 	})
 end)
