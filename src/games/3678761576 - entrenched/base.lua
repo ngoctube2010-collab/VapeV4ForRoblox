@@ -76,6 +76,36 @@ local function isAlive(plr, char)
 	return hum and hum.Health > 0
 end
 
+local ignoredAimToolTypes = {
+	Binoculars = true
+}
+
+local function getAimRay(char)
+	local tool = char and char:FindFirstChildWhichIsA('Tool')
+	if tool then
+		local toolType = tool:GetAttribute('ToolType')
+		if typeof(toolType) == 'string' and ignoredAimToolTypes[toolType] then
+			return nil, nil
+		end
+
+		local hold = tool:FindFirstChild('Hold')
+		local aimPoint = hold and hold:FindFirstChild('AimPoint')
+		if aimPoint and aimPoint:IsA('Attachment') then
+			local cf = aimPoint.WorldCFrame
+			local dir = cf.LookVector
+			local origin = cf.Position
+			local effects = hold:FindFirstChild('Effects')
+			if effects and effects:IsA('Attachment') then
+				local proj = (effects.WorldPosition - origin):Dot(dir)
+				origin = origin + dir * math.max(proj, 0)
+			end
+			return origin, dir
+		end
+	end
+
+	return nil, nil
+end
+
 local function collection(tags, module, customadd, customremove)
 	tags = typeof(tags) ~= 'table' and {tags} or tags
 	local objs, connections = {}, {}

@@ -11,36 +11,6 @@ rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.RespectCanCollide = true
 rayParams.IgnoreWater = true
 
-local ignoredToolTypes = {
-	Binoculars = true
-}
-
-local function getAimRay(char)
-	local tool = char:FindFirstChildWhichIsA('Tool')
-	if tool then
-		local toolType = tool:GetAttribute('ToolType')
-		if typeof(toolType) == 'string' and ignoredToolTypes[toolType] then
-			return nil, nil
-		end
-
-		local hold = tool:FindFirstChild('Hold')
-		local aimPoint = hold and hold:FindFirstChild('AimPoint')
-		if aimPoint and aimPoint:IsA('Attachment') then
-			local cf = aimPoint.WorldCFrame
-			local dir = cf.LookVector
-			local origin = cf.Position
-			local effects = hold:FindFirstChild('Effects')
-			if effects and effects:IsA('Attachment') then
-				local proj = (effects.WorldPosition - origin):Dot(dir)
-				origin = origin + dir * math.max(proj, 0)
-			end
-			return origin, dir
-		end
-	end
-
-	return nil, nil
-end
-
 local function createLine()
 	local startAtt = Instance.new('Attachment')
 	startAtt.Name = 'VapeAimLineStart'
