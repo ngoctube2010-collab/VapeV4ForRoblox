@@ -90,9 +90,6 @@ TriggerBot = vape.Categories.Combat:CreateModule({
 					local fired, tool = fireTriggerBot(ray)
 					if fired then
 						delayCheck = os.clock() + getShotCooldown(tool)
-					elseif Mode.Value == 'Activate' and mouse1click and (not isrbxactive or isrbxactive()) then
-						mouse1click()
-						delayCheck = os.clock() + getShotCooldown(tool)
 					end
 				end
 
