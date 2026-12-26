@@ -322,7 +322,9 @@ run(function()
 	sg = {
 		Sprint = require(lplr.PlayerScripts.Client.Combat.Sprint),
 		Feedback = require(lplr.PlayerScripts.Client.Combat.Feedback),
-		CameraController = require(lplr.PlayerScripts.Client.Controllers.CameraController)
+		CameraController = require(lplr.PlayerScripts.Client.Controllers.CameraController),
+		Weapons = require(replicatedStorage.Shared.Config.Weapons),
+		VelocityTracker = VelocityTracker
 	}
 
 	vape:Clean(task.spawn(function()
@@ -384,6 +386,6 @@ run(function()
 	end
 end)
 
-for _, v in {'AutoClicker', 'TriggerBot', 'HitBoxes', 'Killaura', 'AutoRejoin', 'Disabler', 'MurderMystery', 'Parkour', 'Wallhop'} do
+for _, v in {'AutoClicker', 'TriggerBot', 'HitBoxes', 'Killaura', 'SilentAim', 'AutoRejoin', 'Disabler', 'MurderMystery', 'Parkour', 'Wallhop'} do
 	vape:Remove(v)
 end
