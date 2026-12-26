@@ -94,8 +94,8 @@ local Added = {
 		if Equipment.Enabled then
 			local inv = getInventory(entity)
 			if inv then
-				local old = debug.getupvalue(tribes.WeaponRedraw, 1)
-				debug.setupvalue(tribes.WeaponRedraw, 1, {})
+				local old = debug.getupvalue(tribes.WeaponRedraw, 9)
+				debug.setupvalue(tribes.WeaponRedraw, 9, function() end)
 
 				local holder = Instance.new('Frame')
 				holder.AnchorPoint = Vector2.new(0.5, 0)
@@ -128,7 +128,7 @@ local Added = {
 					end)
 				end
 
-				debug.setupvalue(tribes.WeaponRedraw, 1, old)
+				debug.setupvalue(tribes.WeaponRedraw, 9, old)
 				if vape.ThreadFix then
 					setthreadidentity(8)
 				end
@@ -533,7 +533,7 @@ DistanceCheck = NameTags:CreateToggle({
 		DistanceLimit.Object.Visible = callback
 	end
 })
-DistanceLimit = NameTags:CreateTwoSlider({
+DistanceLimit = NameTags:CreateRangeSlider({
 	Name = 'Player Distance',
 	Min = 0,
 	Max = 256,

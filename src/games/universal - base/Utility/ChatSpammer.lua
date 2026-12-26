@@ -63,7 +63,7 @@ ChatSpammer = vape.Categories.Utility:CreateModule({
 			end
 		end
 	end,
-	Tooltip = 'Automatically types in chat'
+	Tooltip = 'Automatically types specified messages in chat.'
 })
 Lines = ChatSpammer:CreateTextList({
 	Name = 'Lines',

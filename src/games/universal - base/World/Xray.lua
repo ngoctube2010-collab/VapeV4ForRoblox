@@ -1,9 +1,14 @@
 local Xray
 local List
+local NoHum
 local modified = {}
 
 local function modifyPart(part)
 	if part:IsA('BasePart') and not table.find(List.ListEnabled, part.Name) then
+		if NoHum.Enabled and (part.Parent:IsA('Model') and part.Parent:FindFirstChildWhichIsA('Humanoid') or part:FindFirstAncestorWhichIsA('Model'):FindFirstChildWhichIsA('Humanoid')) then
+			return
+		end
+
 		modified[part] = true
 		part.LocalTransparencyModifier = 0.5
 	end
@@ -35,4 +40,14 @@ List = Xray:CreateTextList({
 			Xray:Toggle()
 		end
 	end
+})
+NoHum = Xray:CreateToggle({
+	Name = 'No Humanoid',
+	Function = function()
+		if Xray.Enabled then
+			Xray:Toggle()
+			Xray:Toggle()
+		end
+	end,
+	Tooltip = 'Ensure that humanoids are unaffected by Xray'
 })

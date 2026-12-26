@@ -13,5 +13,5 @@ AntiRagdoll = vape.Categories.Utility:CreateModule({
 			end))
 		end
 	end,
-	Tooltip = 'Prevents you from getting knocked down in a ragdoll state'
+	Tooltip = 'Prevents you from getting knocked down in a ragdoll state.'
 })

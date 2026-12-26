@@ -4,6 +4,7 @@ local AttackRange
 local AngleSlider
 local Max
 local Mouse
+local TeamBlacklist
 local BoxSwingColor
 local BoxAttackColor
 local ParticleTexture
@@ -14,6 +15,8 @@ local Face
 local Overlay = OverlapParams.new()
 Overlay.FilterType = Enum.RaycastFilterType.Include
 local Particles, Boxes, AttackDelay = {}, {}, tick()
+local blacklist = {}
+local toggles = {}
 
 local function getAttackData()
 	if Mouse.Enabled then
@@ -35,6 +38,7 @@ Killaura = vape.Categories.Blatant:CreateModule({
 					local entities = entitylib.AllPosition({
 						Range = AttackRange.Value,
 						Wallcheck = Targets.Walls.Enabled or nil,
+						TeamBlacklist = TeamBlacklist.Enabled and blacklist,
 						Part = 'RootPart',
 						Players = Targets.Players.Enabled,
 						NPCs = Targets.NPCs.Enabled,
@@ -122,7 +126,28 @@ Max = Killaura:CreateSlider({
 	Max = 10,
 	Default = 10
 })
-Mouse = Killaura:CreateToggle({Name = 'Require mouse down'})
+Mouse = Killaura:CreateToggle({
+	Name = 'Require mouse down'
+})
+TeamBlacklist = Killaura:CreateToggle({
+	Name = 'Team Blacklist',
+	Function = function(callback)
+		for _, toggle in toggles do
+			toggle.Object.Visible = callback
+		end
+	end,
+	Tooltip = 'Ignore teams that are toggled'
+})
+for _, team in {'Criminals', 'Inmates', 'Guards', 'Hostile', 'Trespassing'} do
+	toggles[team] = Killaura:CreateToggle({
+		Name = 'Ignore '..team,
+		Function = function(callback)
+			blacklist[team] = callback
+		end,
+		Darker = true,
+		Visible = false
+	})
+end
 Killaura:CreateToggle({
 	Name = 'Show target',
 	Function = function(callback)

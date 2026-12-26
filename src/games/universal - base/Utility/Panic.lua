@@ -12,5 +12,5 @@ Panic = vape.Categories.Utility:CreateModule({
 			end
 		end
 	end,
-	Tooltip = 'Disables all currently enabled modules'
+	Tooltip = 'Disables all currently enabled modules.'
 })

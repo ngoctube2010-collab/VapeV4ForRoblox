@@ -1,7 +1,7 @@
 local Freecam
 local Mode
 local Value
-local randomkey, module, old = httpService:GenerateGUID(false)
+local module, old
 
 Freecam = vape.Categories.World:CreateModule({
 	Name = 'Freecam',
@@ -58,7 +58,8 @@ Freecam = vape.Categories.World:CreateModule({
 					end
 				end))
 
-				contextService:BindActionAtPriority('FreecamKeyboard'..randomkey, function()
+				local rand = httpService:GenerateGUID(false)
+				contextService:BindActionAtPriority(rand, function()
 					return Enum.ContextActionResult.Sink
 				end, false, Enum.ContextActionPriority.High.Value,
 					Enum.KeyCode.W,
@@ -70,12 +71,12 @@ Freecam = vape.Categories.World:CreateModule({
 					Enum.KeyCode.Up,
 					Enum.KeyCode.Down
 				)
+
+				Freecam:Clean(function()
+					contextService:UnbindAction(rand)
+				end)
 			end
 		else
-			pcall(function()
-				contextService:UnbindAction('FreecamKeyboard'..randomkey)
-			end)
-
 			if module and old then
 				module.activeCameraController.GetSubjectPosition = old
 				module = nil

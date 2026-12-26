@@ -43,6 +43,7 @@ local arrestCooldown = 0
 local teamCooldown = 0
 local tempTargets = {}
 local gamepasses = {}
+local vtool
 
 local function checkPoint(pos, params)
 	for _, part in workspace:GetPartBoundsInRadius(pos, 0, params) do
@@ -295,9 +296,23 @@ run(function()
 		return true
 	end
 
-	entitylib.isVulnerable = function(entity, attackCheck, skipCheck)
+	entitylib.isVulnerable = function(entity, attackCheck, skipCheck, teamBlacklist)
 		if attackCheck and lplr.Team == teams.Guards and entity.Player.Team == teams.Inmates and not entity.Character:GetAttribute('Hostile') then
 			return false
+		end
+
+		if teamBlacklist then
+			if teamBlacklist[entity.Player.Team.Name] then
+				return false
+			end
+
+			if teamBlacklist.Hostile and entity.Character:GetAttribute('Hostile') then
+				return false
+			end
+
+			if teamBlacklist.Trespassing and entity.Character:GetAttribute('Trespassing') then
+				return false
+			end
 		end
 
 		return entity.Health > 0 and entity.Humanoid:GetState() ~= Enum.HumanoidStateType.Dead and entity.SpawnTime < os.clock() and not entity.Character.FindFirstChildWhichIsA(entity.Character, 'ForceField') and (entity.Player.Team ~= teams.Inmates or (skipCheck or entity.Character:GetAttribute('Trespassing') or entity.Character:GetAttribute('Hostile')))
@@ -315,7 +330,7 @@ run(function()
 				if not vis then continue end
 				local mag = (mouseLocation - Vector2.new(position.x, position.y)).Magnitude
 				if mag > entitysettings.Range then continue end
-				if entitylib.isVulnerable(entity, entitysettings.AttackCheck) then
+				if entitylib.isVulnerable(entity, entitysettings.AttackCheck, entitysettings.SkipTeam, entitysettings.TeamBlacklist) then
 					if entitysettings.RangePosition then
 						local pmag = (entity[entitysettings.Part].Position - localPosition).Magnitude
 						if pmag > entitysettings.RangePosition then continue end
@@ -354,7 +369,7 @@ run(function()
 				if not entity.Targetable then continue end
 				local mag = (entity[entitysettings.Part].Position - localPosition).Magnitude
 				if mag > entitysettings.Range then continue end
-				if entitylib.isVulnerable(entity, entitysettings.AttackCheck) then
+				if entitylib.isVulnerable(entity, entitysettings.AttackCheck, entitysettings.SkipTeam, entitysettings.TeamBlacklist) then
 					table.insert(sortingTable, {
 						Entity = entity,
 						Magnitude = entity.Target and -1 or mag
@@ -389,7 +404,7 @@ run(function()
 				if not (entity.Targetable or entitysettings.SkipTeam and entitylib.targetCheck(entity, true)) then continue end
 				local mag = (entity[entitysettings.Part].Position - localPosition).Magnitude
 				if mag > entitysettings.Range then continue end
-				if entitylib.isVulnerable(entity, entitysettings.AttackCheck, entitysettings.SkipTeam) then
+				if entitylib.isVulnerable(entity, entitysettings.AttackCheck, entitysettings.SkipTeam, entitysettings.TeamBlacklist) then
 					table.insert(sortingTable, {
 						Entity = entity,
 						Magnitude = entity.Target and -1 or mag
@@ -620,7 +635,7 @@ run(function()
 	end
 
 	function Spring:Update(DeltaTime)
-		local IterationsThisFrame = DeltaTime / ((1 / 60) / 8)
+		local IterationsThisFrame = 8
 		local ScaledDeltaTime = DeltaTime * self.Speed / IterationsThisFrame
 
 		for i = 1, math.round(IterationsThisFrame) do

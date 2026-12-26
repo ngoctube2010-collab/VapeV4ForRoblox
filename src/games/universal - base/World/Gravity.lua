@@ -39,7 +39,7 @@ Gravity = vape.Categories.World:CreateModule({
 			end
 		end
 	end,
-	Tooltip = 'Changes the rate you fall'
+	Tooltip = 'Changes the rate you fall.'
 })
 Mode = Gravity:CreateDropdown({
 	Name = 'Mode',

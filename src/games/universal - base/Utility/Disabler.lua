@@ -18,5 +18,5 @@ Disabler = vape.Categories.Utility:CreateModule({
 			end
 		end
 	end,
-	Tooltip = 'Disables GetPropertyChangedSignal detections for movement'
+	Tooltip = 'Disables GetPropertyChangedSignal detections for movement.'
 })
