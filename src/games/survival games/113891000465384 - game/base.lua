@@ -319,6 +319,17 @@ run(function()
 		end
 	end
 
+	local _, vim = pcall(function()
+		return cloneref(game:GetService('VirtualInputManager'))
+	end)
+
+	local HudLayout, TouchKeys, UiScale
+	pcall(function()
+		HudLayout = require(replicatedStorage.Shared.Logic.HudLayout)
+		TouchKeys = require(replicatedStorage.Client.TouchKeys)
+		UiScale = require(replicatedStorage.Client.UI.Scale)
+	end)
+
 	sg = {
 		Sprint = require(lplr.PlayerScripts.Client.Combat.Sprint),
 		Feedback = require(lplr.PlayerScripts.Client.Combat.Feedback),
@@ -338,6 +349,359 @@ run(function()
 	if type(sg.Weapons) ~= 'table' then sg.Weapons = nil end
 	if type(sg.Items) ~= 'table' then sg.Items = nil end
 	if type(sg.AimLogic) ~= 'table' then sg.AimLogic = nil end
+
+	local touchCache = {}
+	local activeTouch = {}
+	local sendTouchWorks = nil
+	local workingTouchId = 1
+
+	local function getUiScale()
+		if UiScale and UiScale.get then
+			local ok, scale = pcall(UiScale.get)
+			if ok and type(scale) == 'number' and scale > 0 then
+				return scale
+			end
+		end
+		return 1
+	end
+
+	local function getLayoutRect(field, slotIndex)
+		if not (HudLayout and TouchKeys) then
+			return nil, 1
+		end
+
+		local ok, layout = pcall(function()
+			return HudLayout.compute(TouchKeys.screen())
+		end)
+		if (not ok or type(layout) ~= 'table' or layout.attack == nil) and inputService.TouchEnabled then
+			local ok2, layout2 = pcall(function()
+				return HudLayout.compute(TouchKeys.screen({touch = true}))
+			end)
+			if ok2 and type(layout2) == 'table' then
+				ok, layout = true, layout2
+			end
+		end
+
+		if not (ok and type(layout) == 'table') then
+			return nil, 1
+		end
+
+		local value = layout[field]
+		if slotIndex ~= nil then
+			value = type(value) == 'table' and value[slotIndex] or nil
+		end
+
+		return value, getUiScale()
+	end
+
+	local function isEffectivelyVisible(obj)
+		if not (obj and obj:IsA('GuiObject') and obj:IsDescendantOf(lplr.PlayerGui)) then
+			return false
+		end
+		if not obj.Visible or obj.AbsoluteSize.X < 16 or obj.AbsoluteSize.Y < 16 then
+			return false
+		end
+
+		local cur = obj.Parent
+		while cur and cur ~= lplr.PlayerGui do
+			if cur:IsA('ScreenGui') then
+				if not cur.Enabled then
+					return false
+				end
+				break
+			elseif cur:IsA('GuiObject') and not cur.Visible then
+				return false
+			end
+			cur = cur.Parent
+		end
+
+		return true
+	end
+
+	local function getScreenCenter(guiObj)
+		local sgGui = guiObj:FindFirstAncestorOfClass('ScreenGui')
+		local inset = (sgGui and sgGui.IgnoreGuiInset) and Vector2.zero or guiService:GetGuiInset()
+		return guiObj.AbsolutePosition + guiObj.AbsoluteSize / 2 + inset
+	end
+
+	local function isLayoutMatch(obj, rx, ry, rw, rh, cx, cy)
+		local size = obj.AbsoluteSize
+		local center = obj.AbsolutePosition + size / 2
+		local pad = 16
+		local inside = center.X >= (rx - pad) and center.X <= (rx + rw + pad)
+			and center.Y >= (ry - pad) and center.Y <= (ry + rh + pad)
+		if not inside then
+			return false, math.huge
+		end
+
+		local dist = (Vector2.new(cx, cy) - center).Magnitude
+		if dist > math.max(rw, rh) * 0.75 then
+			return false, math.huge
+		end
+
+		local penalty = obj:IsA('GuiButton') and 0 or 500
+		return true, dist + penalty + math.abs(size.X - rw) * 0.15
+	end
+
+	local function matchesButtonFallback(obj, kind)
+		if not obj:IsA('GuiButton') then
+			return false
+		end
+
+		local name = obj.Name:lower()
+		local full = obj:GetFullName():lower()
+
+		if kind == 'throw' then
+			if name:find('throw') or name:find('spear') or full:find('throw') then
+				return true
+			end
+			for _, child in obj:GetChildren() do
+				if child:IsA('TextLabel') then
+					local txt = child.Text:lower()
+					if txt == 'throw' or txt == 'spear' then
+						return true
+					end
+				end
+			end
+		elseif kind == 'attack' then
+			if name == 'attack' or name == 'primary' or full:find('attack') or full:find('swing') or full:find('melee') or full:find('slash') then
+				return true
+			end
+			for _, child in obj:GetChildren() do
+				if child:IsA('TextLabel') then
+					local txt = child.Text:lower()
+					if txt == 'attack' or txt == 'swing' or txt == 'hit' then
+						return true
+					end
+				end
+			end
+		end
+
+		return false
+	end
+
+	local function findHudControl(kind, slotIndex)
+		local cacheKey = slotIndex and (kind .. '_' .. tostring(slotIndex)) or kind
+		local cached = touchCache[cacheKey]
+		if cached and isEffectivelyVisible(cached) then
+			return cached, getScreenCenter(cached)
+		end
+		touchCache[cacheKey] = nil
+
+		local layoutField = kind == 'throw' and 'throw' or (kind == 'slot' and 'slots' or 'attack')
+		local rect, scale = getLayoutRect(layoutField, slotIndex)
+		local bestCtrl, bestScore = nil, math.huge
+
+		if type(rect) == 'table' and rect.x and rect.y and rect.w and rect.h then
+			local rx, ry, rw, rh = rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale
+			local cx, cy = rx + rw / 2, ry + rh / 2
+
+			for _, obj in lplr.PlayerGui:GetDescendants() do
+				if isEffectivelyVisible(obj) and (obj:IsA('GuiButton') or obj.Active) then
+					local ok, score = isLayoutMatch(obj, rx, ry, rw, rh, cx, cy)
+					if ok and score < bestScore then
+						bestCtrl, bestScore = obj, score
+					end
+				end
+			end
+
+			if bestCtrl then
+				touchCache[cacheKey] = bestCtrl
+				return bestCtrl, getScreenCenter(bestCtrl)
+			end
+		end
+
+		if kind == 'attack' or kind == 'throw' then
+			for _, obj in lplr.PlayerGui:GetDescendants() do
+				if isEffectivelyVisible(obj) and matchesButtonFallback(obj, kind) then
+					touchCache[cacheKey] = obj
+					return obj, getScreenCenter(obj)
+				end
+			end
+		end
+
+		if type(rect) == 'table' and rect.x and rect.y and rect.w and rect.h then
+			return nil, Vector2.new((rect.x + rect.w / 2) * scale, (rect.y + rect.h / 2) * scale)
+		end
+
+		return nil, nil
+	end
+
+	local function fireSignalList(signal, ...)
+		if not getconnections then
+			return false
+		end
+		local ok, conns = pcall(getconnections, signal)
+		if not ok or type(conns) ~= 'table' then
+			return false
+		end
+		local fired = false
+		for _, conn in conns do
+			if conn.Enabled ~= false and conn.Function then
+				fired = true
+				task.spawn(pcall, conn.Function, ...)
+			end
+		end
+		return fired
+	end
+
+	local function triggerGuiControl(ctrl, pos, isDown, fakeInput)
+		if not ctrl then
+			return false
+		end
+
+		if isDown then
+			local ok = fireSignalList(ctrl.InputBegan, fakeInput)
+			if ctrl:IsA('GuiButton') and firesignal then
+				pcall(firesignal, ctrl.MouseButton1Down)
+				ok = true
+			end
+			return ok
+		else
+			fakeInput.UserInputState = Enum.UserInputState.End
+			local ok = fireSignalList(ctrl.InputEnded, fakeInput)
+			if ctrl:IsA('GuiButton') and firesignal then
+				pcall(firesignal, ctrl.MouseButton1Up)
+				pcall(firesignal, ctrl.Activated)
+				ok = true
+			end
+			return ok
+		end
+	end
+
+	local touchInsetAdjust = Vector2.zero
+
+	local function probeSendTouch(touchId, pos, ctrl)
+		local sawUis, sawCtrl = false, false
+		local c1 = inputService.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				sawUis = true
+			end
+		end)
+		local c2 = ctrl and ctrl.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				sawCtrl = true
+			end
+		end)
+		local ok = pcall(function()
+			vim:SendTouchEvent(touchId, 0, pos.X, pos.Y)
+		end)
+		task.wait(0.025)
+		c1:Disconnect()
+		if c2 then
+			c2:Disconnect()
+		end
+		if not ok then
+			return false, false
+		end
+		return sawUis, sawCtrl
+	end
+
+	local Touch = {}
+
+	Touch.GetLayoutRect = getLayoutRect
+	Touch.FindControl = findHudControl
+
+	Touch.Release = function(holdKey)
+		local state = activeTouch[holdKey]
+		if not state then
+			return
+		end
+		activeTouch[holdKey] = nil
+
+		if state.mode == 'vim' and vim then
+			pcall(function()
+				vim:SendTouchEvent(state.touchId, 2, state.pos.X, state.pos.Y)
+			end)
+		elseif state.mode == 'signal' then
+			triggerGuiControl(state.ctrl, state.pos, false, state.fakeInput)
+		end
+	end
+
+	Touch.Press = function(holdKey, kind, slotIndex)
+		Touch.Release(holdKey)
+
+		local ctrl, pos = findHudControl(kind, slotIndex)
+		if not pos then
+			return false
+		end
+
+		if vim and sendTouchWorks ~= false then
+			if sendTouchWorks == nil then
+				local candidates = {workingTouchId, 0}
+				for _, tid in candidates do
+					local tryPos = pos + touchInsetAdjust
+					local sawUis, sawCtrl = probeSendTouch(tid, tryPos, ctrl)
+					if sawUis and (not ctrl or sawCtrl) then
+						workingTouchId = tid
+						sendTouchWorks = true
+						activeTouch[holdKey] = {mode = 'vim', touchId = tid, pos = tryPos}
+						return true
+					end
+					pcall(function()
+						vim:SendTouchEvent(tid, 2, tryPos.X, tryPos.Y)
+					end)
+
+					if sawUis and ctrl and not sawCtrl then
+						local inset = guiService:GetGuiInset()
+						if inset.Magnitude > 0 then
+							for _, offset in {-inset, inset} do
+								local adjPos = pos + offset
+								local u2, k2 = probeSendTouch(tid, adjPos, ctrl)
+								if u2 and k2 then
+									touchInsetAdjust = offset
+									workingTouchId = tid
+									sendTouchWorks = true
+									activeTouch[holdKey] = {mode = 'vim', touchId = tid, pos = adjPos}
+									return true
+								end
+								pcall(function()
+									vim:SendTouchEvent(tid, 2, adjPos.X, adjPos.Y)
+								end)
+							end
+						end
+					end
+				end
+				sendTouchWorks = false
+			else
+				local tryPos = pos + touchInsetAdjust
+				local ok = pcall(function()
+					vim:SendTouchEvent(workingTouchId, 0, tryPos.X, tryPos.Y)
+				end)
+				if ok then
+					activeTouch[holdKey] = {mode = 'vim', touchId = workingTouchId, pos = tryPos}
+					return true
+				end
+			end
+		end
+
+		if ctrl then
+			local fakeInput = {
+				UserInputType = Enum.UserInputType.Touch,
+				UserInputState = Enum.UserInputState.Begin,
+				KeyCode = Enum.KeyCode.Unknown,
+				Position = Vector3.new(pos.X, pos.Y, 0),
+				Delta = Vector3.zero
+			}
+			if triggerGuiControl(ctrl, pos, true, fakeInput) then
+				activeTouch[holdKey] = {mode = 'signal', ctrl = ctrl, pos = pos, fakeInput = fakeInput}
+				return true
+			end
+		end
+
+		return false
+	end
+
+	Touch.Tap = function(holdKey, kind, slotIndex, holdS)
+		if not Touch.Press(holdKey, kind, slotIndex) then
+			return false
+		end
+		task.wait(holdS or 0.035)
+		Touch.Release(holdKey)
+		return true
+	end
+
+	sg.Touch = Touch
 
 	local aimHooks = {}
 	local oldAimHook
@@ -413,6 +777,21 @@ run(function()
 		vape:Clean(conn)
 	end
 
+	if not sg.Inventory and getgc then
+		pcall(function()
+			for _, obj in getgc(true) do
+				if type(obj) == 'table'
+					and type(rawget(obj, 'hotbar')) == 'table'
+					and type(rawget(obj, 'ammo')) == 'table'
+					and type(rawget(obj, 'selected')) == 'number'
+				then
+					sg.Inventory = obj
+					break
+				end
+			end
+		end)
+	end
+
 	vape:Clean(task.spawn(function()
 		repeat
 			for _, entity in entitylib.List do
@@ -438,6 +817,10 @@ run(function()
 	end))
 
 	vape:Clean(function()
+		for holdKey in table.clone(activeTouch) do
+			Touch.Release(holdKey)
+		end
+		table.clear(touchCache)
 		table.clear(aimHooks)
 		syncAimHook()
 		table.clear(clickQueue)

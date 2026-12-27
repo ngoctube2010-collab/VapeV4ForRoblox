@@ -19,13 +19,6 @@ local _, vim = pcall(function()
 	return cloneref(game:GetService('VirtualInputManager'))
 end)
 
-local HudLayout, TouchKeys, UiScale
-pcall(function()
-	HudLayout = require(replicatedStorage.Shared.Logic.HudLayout)
-	TouchKeys = require(replicatedStorage.Client.TouchKeys)
-	UiScale = require(replicatedStorage.Client.UI.Scale)
-end)
-
 local Weapons = sg.Weapons or select(2, pcall(function()
 	return require(replicatedStorage.Shared.Config.Weapons)
 end))
@@ -80,9 +73,6 @@ local fireDelays = {}
 local currentTarget
 local isThrowingSpear = false
 local heldMode
-local heldTouchPos
-local cachedAttackBtn
-local cachedThrowBtn
 local lastSolvedDir
 local lastSolvedAt = 0
 local lastPitchSent = 0
@@ -217,125 +207,18 @@ local function findBestProjectileSlot()
 	return bestSlot, bestId, bestWeapon
 end
 
-local function getUiScale()
-	if UiScale and UiScale.get then
-		local ok, scale = pcall(UiScale.get)
-		if ok and type(scale) == 'number' and scale > 0 then
-			return scale
-		end
-	end
-	return 1
-end
-
-local function getLayoutRect(field)
-	if not (HudLayout and TouchKeys) then
-		return nil, 1
-	end
-
-	local ok, layout = pcall(function()
-		return HudLayout.compute(TouchKeys.screen())
-	end)
-	local rect = ok and type(layout) == 'table' and layout[field] or nil
-	return rect, getUiScale()
-end
-
-local function getButtonScreenCenter(btn)
-	local sgGui = btn:FindFirstAncestorOfClass('ScreenGui')
-	local inset = (sgGui and sgGui.IgnoreGuiInset) and Vector2.zero or guiService:GetGuiInset()
-	return btn.AbsolutePosition + btn.AbsoluteSize / 2 + inset
-end
-
-local function findTouchButton(kind)
-	local cached = kind == 'secondary' and cachedThrowBtn or cachedAttackBtn
-	if cached and cached:IsDescendantOf(lplr.PlayerGui) and cached.Visible then
-		return getButtonScreenCenter(cached)
-	end
-
-	if kind == 'secondary' then
-		cachedThrowBtn = nil
-	else
-		cachedAttackBtn = nil
-	end
-
-	local rect, scale = getLayoutRect(kind == 'secondary' and 'throw' or 'attack')
-	local bestByPos
-
-	for _, obj in lplr.PlayerGui:GetDescendants() do
-		if obj:IsA('GuiButton') and obj.Visible then
-			local full = obj:GetFullName():lower()
-			local matched = false
-
-			if kind == 'secondary' then
-				matched = full:find('throw') ~= nil or full:find('spear') ~= nil
-			else
-				matched = full:find('attack') ~= nil or full:find('swing') ~= nil or full:find('hit') ~= nil or full:find('slash') ~= nil or full:find('melee') ~= nil
-			end
-
-			if not matched then
-				for _, child in obj:GetChildren() do
-					if child:IsA('TextLabel') then
-						local txt = child.Text:lower()
-						if kind == 'secondary' then
-							if txt == 'throw' or txt == 'spear' then
-								matched = true
-								break
-							end
-						elseif txt == 'attack' or txt == 'swing' or txt == 'hit' then
-							matched = true
-							break
-						end
-					end
-				end
-			end
-
-			if matched then
-				if kind == 'secondary' then
-					cachedThrowBtn = obj
-				else
-					cachedAttackBtn = obj
-				end
-				return getButtonScreenCenter(obj)
-			end
-
-			if type(rect) == 'table' and rect.x and rect.y and not bestByPos then
-				local pos = obj.AbsolutePosition
-				if math.abs(pos.X - rect.x * scale) <= 12 and math.abs(pos.Y - rect.y * scale) <= 12 and obj.AbsoluteSize.X >= 20 then
-					bestByPos = obj
-				end
-			end
-		end
-	end
-
-	if bestByPos then
-		if kind == 'secondary' then
-			cachedThrowBtn = bestByPos
-		else
-			cachedAttackBtn = bestByPos
-		end
-		return getButtonScreenCenter(bestByPos)
-	end
-
-	if type(rect) == 'table' and rect.x and rect.y and rect.w and rect.h then
-		return Vector2.new((rect.x + rect.w / 2) * scale, (rect.y + rect.h / 2) * scale)
-	end
-
-	return nil
-end
-
 local function releaseInput()
 	if not heldMode then
 		return
 	end
 
 	local mode = heldMode
-	local pos = heldTouchPos
 	heldMode = nil
-	heldTouchPos = nil
 
-	if mode == 'touch_primary' and vim and pos then
-		vim:SendTouchEvent(5, 2, pos.X, pos.Y)
-	elseif mode == 'touch_secondary' and vim and pos then
-		vim:SendTouchEvent(6, 2, pos.X, pos.Y)
+	if mode == 'touch_primary' or mode == 'touch_secondary' then
+		if sg and sg.Touch then
+			sg.Touch.Release(mode)
+		end
 	elseif mode == 'pc_mouse1' and mouse1release then
 		mouse1release()
 	elseif mode == 'pc_mouse2' and mouse2release then
@@ -362,18 +245,15 @@ local function pressInput(kind)
 	end
 
 	if inputService.TouchEnabled then
-		if not vim then
-			return false
+		if sg and sg.Touch then
+			local holdKey = kind == 'secondary' and 'touch_secondary' or 'touch_primary'
+			local touchKind = kind == 'secondary' and 'throw' or 'attack'
+			if sg.Touch.Press(holdKey, touchKind) then
+				heldMode = holdKey
+				return true
+			end
 		end
-		local pos = findTouchButton(kind)
-		if not pos then
-			return false
-		end
-		local touchId = kind == 'secondary' and 6 or 5
-		heldMode = kind == 'secondary' and 'touch_secondary' or 'touch_primary'
-		heldTouchPos = pos
-		vim:SendTouchEvent(touchId, 0, pos.X, pos.Y)
-		return true
+		return false
 	end
 
 	local activeCheck = isrbxactive or iswindowactive
@@ -412,28 +292,8 @@ local function switchHotbarSlot(slot, targetId, equipS)
 	end
 
 	local switched = false
-	if inputService.TouchEnabled then
-		local slots, scale = getLayoutRect('slots')
-		local rect = type(slots) == 'table' and slots[slot] or nil
-		if rect and vim then
-			local targetPos
-			for _, obj in lplr.PlayerGui:GetDescendants() do
-				if obj:IsA('GuiButton') and obj.Visible then
-					local pos = obj.AbsolutePosition
-					if math.abs(pos.X - rect.x * scale) <= 16 and math.abs(pos.Y - rect.y * scale) <= 16 and obj.AbsoluteSize.X >= 20 then
-						targetPos = getButtonScreenCenter(obj)
-						break
-					end
-				end
-			end
-			if not targetPos then
-				targetPos = Vector2.new((rect.x + rect.w / 2) * scale, (rect.y + rect.h / 2) * scale)
-			end
-			vim:SendTouchEvent(5, 0, targetPos.X, targetPos.Y)
-			task.wait(0.02)
-			vim:SendTouchEvent(5, 2, targetPos.X, targetPos.Y)
-			switched = true
-		end
+	if inputService.TouchEnabled and sg and sg.Touch then
+		switched = sg.Touch.Tap('projectile_slot', 'slot', slot, 0.03)
 	elseif vim and numberKeys[slot] then
 		local activeCheck = isrbxactive or iswindowactive
 		if not activeCheck or activeCheck() then
@@ -444,14 +304,12 @@ local function switchHotbarSlot(slot, targetId, equipS)
 		end
 	end
 
-	if not switched or (sg.Inventory and sg.Inventory.selected ~= slot) then
-		if not switched then
-			local remotes = replicatedStorage:FindFirstChild('Remotes')
-			local sel = remotes and remotes:FindFirstChild('InventorySelect')
-			if sel and sel:IsA('RemoteEvent') then
-				sel:FireServer(slot)
-				switched = true
-			end
+	if not switched or not sg.Inventory or sg.Inventory.selected ~= slot then
+		local remotes = replicatedStorage:FindFirstChild('Remotes')
+		local sel = remotes and remotes:FindFirstChild('InventorySelect')
+		if sel and sel:IsA('RemoteEvent') then
+			sel:FireServer(slot)
+			switched = true
 		end
 	end
 
@@ -973,7 +831,7 @@ ProjectileAura = vape.Categories.Blatant:CreateModule({
 					faceDirection(calc)
 					syncServerAimPitch(unitDir)
 					if pressInput('primary') then
-						task.wait(0.02)
+						task.wait(inputService.TouchEnabled and 0.035 or 0.02)
 						releaseInput()
 						fireDelays[activeId] = os.clock() + (activeWeapon.blowgun.interval or 0.4) + 0.04
 					end
