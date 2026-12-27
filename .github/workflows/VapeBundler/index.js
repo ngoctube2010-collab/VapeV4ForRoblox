@@ -58,6 +58,12 @@ function main(isDev, buildMain, buildGames) {
 				}
 			}
 		}
+
+		const builtGames = fs.readdirSync(path.join(DEST_PATH, 'games'))
+			.map((file) => path.basename(file, '.lua'))
+			.filter((id) => /^\d+$/.test(id))
+			.map((id) => Number(id));
+		fs.writeFileSync(path.join(DEST_PATH, 'games.json'), JSON.stringify(builtGames));
 	}
 
 	console.log('\x1b[32m[*] Finished bundling all files in ' + (Date.now() - timeTaken) + 'ms \x1b[0m');
