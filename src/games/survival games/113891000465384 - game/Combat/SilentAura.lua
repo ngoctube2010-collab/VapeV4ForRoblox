@@ -1,8 +1,6 @@
-local SilentAim
-local old
+local SilentAura
 
-local function Hook(...)
-	local res = table.pack(old(...))
+local function Hook(res)
 	local entity = entitylib.EntityPosition({
 		Part = 'RootPart',
 		Range = 25,
@@ -24,22 +22,22 @@ local function Hook(...)
 
 		targetinfo.Targets[entity] = os.clock() + 1
 		res[2] = CFrame.lookAt(res[1], closest).LookVector * res[2].Magnitude
+		return true
 	end
 
-	return unpack(res, 1, res.n)
+	return false
 end
 
 SilentAura = vape.Categories.Combat:CreateModule({
 	Name = 'SilentAura',
 	Function = function(callback)
 		if callback then
-			old = hookfunction(sg.CameraController.aim, function(...)
-				return Hook(...)
-			end)
+			if sg and sg.SetAimHook then
+				sg.SetAimHook('SilentAura', 5, Hook)
+			end
 		else
-			if old then
-				restorefunction(sg.CameraController.aim)
-				old = nil
+			if sg and sg.SetAimHook then
+				sg.SetAimHook('SilentAura', 5, nil)
 			end
 		end
 	end,

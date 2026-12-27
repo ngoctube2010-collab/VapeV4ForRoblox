@@ -26,7 +26,6 @@ end)
 
 local Particles, Boxes, AttackDelay = {}, {}, os.clock()
 local currentTarget
-local oldAim
 local cachedAttackBtn
 
 local function getClosestPoint(entity, origin)
@@ -150,27 +149,25 @@ local function triggerSwing()
 	end
 end
 
-local function hookAim(...)
-	local res = table.pack(oldAim(...))
+local function hookAim(res)
 	local target = currentTarget
 
 	if target and target.Character and target.RootPart and target.Health > 0 then
 		local closest = getClosestPoint(target, res[1])
 		targetinfo.Targets[target] = os.clock() + 1
 		res[2] = CFrame.lookAt(res[1], closest).LookVector * res[2].Magnitude
+		return true
 	end
 
-	return unpack(res, 1, res.n)
+	return false
 end
 
 Killaura = vape.Categories.Blatant:CreateModule({
 	Name = 'Killaura',
 	Function = function(callback)
 		if callback then
-			if sg and sg.CameraController and sg.CameraController.aim then
-				oldAim = hookfunction(sg.CameraController.aim, function(...)
-					return hookAim(...)
-				end)
+			if sg and sg.SetAimHook then
+				sg.SetAimHook('Killaura', 10, hookAim)
 			end
 
 			repeat
@@ -242,9 +239,8 @@ Killaura = vape.Categories.Blatant:CreateModule({
 		else
 			currentTarget = nil
 
-			if oldAim and sg and sg.CameraController and sg.CameraController.aim then
-				restorefunction(sg.CameraController.aim)
-				oldAim = nil
+			if sg and sg.SetAimHook then
+				sg.SetAimHook('Killaura', 10, nil)
 			end
 
 			for _, box in Boxes do

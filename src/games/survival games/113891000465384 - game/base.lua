@@ -322,8 +322,96 @@ run(function()
 	sg = {
 		Sprint = require(lplr.PlayerScripts.Client.Combat.Sprint),
 		Feedback = require(lplr.PlayerScripts.Client.Combat.Feedback),
-		CameraController = require(lplr.PlayerScripts.Client.Controllers.CameraController)
+		CameraController = require(lplr.PlayerScripts.Client.Controllers.CameraController),
+		VelocityTracker = VelocityTracker,
+		Weapons = select(2, pcall(function()
+			return require(replicatedStorage.Shared.Config.Weapons)
+		end)),
+		Items = select(2, pcall(function()
+			return require(replicatedStorage.Shared.Config.Items)
+		end)),
+		AimLogic = select(2, pcall(function()
+			return require(replicatedStorage.Shared.Logic.Aim)
+		end))
 	}
+
+	if type(sg.Weapons) ~= 'table' then sg.Weapons = nil end
+	if type(sg.Items) ~= 'table' then sg.Items = nil end
+	if type(sg.AimLogic) ~= 'table' then sg.AimLogic = nil end
+
+	local aimHooks = {}
+	local oldAimHook
+
+	local function syncAimHook()
+		if not (sg and sg.CameraController and sg.CameraController.aim) then
+			return
+		end
+
+		if next(aimHooks) ~= nil then
+			if not oldAimHook then
+				oldAimHook = hookfunction(sg.CameraController.aim, function(...)
+					local res = table.pack(oldAimHook(...))
+					local ordered = {}
+					for _, entry in aimHooks do
+						table.insert(ordered, entry)
+					end
+					table.sort(ordered, function(a, b)
+						return a.priority > b.priority
+					end)
+					for _, entry in ordered do
+						if entry.fn(res, ...) then
+							break
+						end
+					end
+					return unpack(res, 1, res.n)
+				end)
+			end
+		elseif oldAimHook then
+			if restorefunction then
+				restorefunction(sg.CameraController.aim)
+			else
+				hookfunction(sg.CameraController.aim, oldAimHook)
+			end
+			oldAimHook = nil
+		end
+	end
+
+	sg.SetAimHook = function(key, priority, fn)
+		if fn then
+			aimHooks[key] = {
+				priority = priority or 0,
+				fn = fn
+			}
+		else
+			aimHooks[key] = nil
+		end
+		syncAimHook()
+	end
+
+	local function bindInventorySnapshot(remotes)
+		local snap = remotes and remotes:FindFirstChild('InventorySnapshot')
+		if snap and snap:IsA('RemoteEvent') then
+			vape:Clean(snap.OnClientEvent:Connect(function(state)
+				if type(state) == 'table' then
+					sg.Inventory = state
+				end
+			end))
+		end
+	end
+
+	local remotesFolder = replicatedStorage:FindFirstChild('Remotes')
+	if remotesFolder then
+		bindInventorySnapshot(remotesFolder)
+	else
+		local conn
+		conn = replicatedStorage.ChildAdded:Connect(function(child)
+			if child.Name == 'Remotes' then
+				conn:Disconnect()
+				bindInventorySnapshot(child)
+			end
+		end)
+		vape:Clean(conn)
+	end
 
 	vape:Clean(task.spawn(function()
 		repeat
@@ -350,6 +438,8 @@ run(function()
 	end))
 
 	vape:Clean(function()
+		table.clear(aimHooks)
+		syncAimHook()
 		table.clear(clickQueue)
 
 		if clickThread then
