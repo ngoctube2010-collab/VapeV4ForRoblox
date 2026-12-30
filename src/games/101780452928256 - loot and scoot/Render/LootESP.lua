@@ -1,40 +1,11 @@
 local LootESP
 local MinTier
+local AlwaysMutated
 local ShowGuns
 local ShowTapes
 local ShowDistance
 local MaxDistance
 local MaxLabels
-
-local tierOrder = {
-	Common = 1,
-	Uncommon = 2,
-	Rare = 3,
-	Epic = 4,
-	Legendary = 5,
-	Exclusive = 6,
-	Contraband = 7
-}
-
-local minTierMap = {
-	['All'] = 1,
-	['Uncommon+'] = 2,
-	['Rare+'] = 3,
-	['Epic+'] = 4,
-	['Legendary+'] = 5
-}
-
-local tierColors = {
-	Common = Color3.fromRGB(220, 220, 220),
-	Uncommon = Color3.fromRGB(115, 220, 115),
-	Rare = Color3.fromRGB(90, 165, 255),
-	Epic = Color3.fromRGB(185, 100, 255),
-	Legendary = Color3.fromRGB(255, 185, 60),
-	Exclusive = Color3.fromRGB(255, 95, 160),
-	Contraband = Color3.fromRGB(255, 65, 65),
-	Gun = Color3.fromRGB(255, 225, 110),
-	Tape = Color3.fromRGB(120, 240, 255)
-}
 
 local trackedLoot = {}
 local labelPool = {}
@@ -54,25 +25,6 @@ local function getInstPos(inst)
 		end
 	end
 	return nil
-end
-
-local function getLootMeta(inst, kind)
-	if kind == 'GunDrop' or kind == 'ShopDrop' then
-		local name = inst:GetAttribute('GunId') or inst:GetAttribute('DisplayName') or inst.Name
-		return tostring(name), 5, tierColors.Gun
-	elseif kind == 'LoreTape' then
-		local name = inst:GetAttribute('DisplayName') or inst.Name
-		return tostring(name), 5, tierColors.Tape
-	end
-
-	local tier = inst:GetAttribute('Tier') or inst:GetAttribute('Rarity') or 'Common'
-	local rank = tierOrder[tier] or 1
-	local name = inst:GetAttribute('DisplayName') or inst:GetAttribute('ItemName') or inst.Name
-	local mut = inst:GetAttribute('MutationName')
-	if type(mut) == 'string' and mut ~= '' and mut ~= 'None' then
-		name = mut .. ' ' .. tostring(name)
-	end
-	return tostring(name), rank, tierColors[tier] or tierColors.Common
 end
 
 local function addTracked(inst, kind)
@@ -128,7 +80,7 @@ LootESP = vape.Categories.Render:CreateModule({
 				end
 
 				local camPos = gameCamera.CFrame.Position
-				local minRank = minTierMap[MinTier.Value] or 1
+				local minRank = ls.minTierMap[MinTier.Value] or 1
 				local maxDist = MaxDistance.Value
 				local candidates = {}
 
@@ -145,9 +97,11 @@ LootESP = vape.Categories.Render:CreateModule({
 					local dist = (pos - camPos).Magnitude
 					if dist > maxDist then continue end
 
-					local name, rank, col = getLootMeta(inst, kind)
-					if kind ~= 'GunDrop' and kind ~= 'ShopDrop' and kind ~= 'LoreTape' and rank < minRank then
-						continue
+					local meta = ls.getLootMeta(inst, kind)
+					if kind ~= 'GunDrop' and kind ~= 'ShopDrop' and kind ~= 'LoreTape' then
+						if meta.rank < minRank and not (AlwaysMutated.Enabled and meta.mutated) then
+							continue
+						end
 					end
 
 					local screenPos, onScreen = gameCamera:WorldToViewportPoint(pos)
@@ -157,8 +111,8 @@ LootESP = vape.Categories.Render:CreateModule({
 						dist = dist,
 						x = screenPos.X,
 						y = screenPos.Y,
-						name = name,
-						color = col
+						name = meta.name,
+						color = meta.color
 					})
 				end
 
@@ -186,7 +140,11 @@ LootESP = vape.Categories.Render:CreateModule({
 })
 MinTier = LootESP:CreateDropdown({
 	Name = 'Min Tier',
-	List = {'All', 'Uncommon+', 'Rare+', 'Epic+', 'Legendary+'}
+	List = {'All', 'Uncommon+', 'Rare+', 'Epic+', 'Legendary+', 'Exclusive+', 'Contraband'}
+})
+AlwaysMutated = LootESP:CreateToggle({
+	Name = 'Always Show Mutated',
+	Default = true
 })
 ShowGuns = LootESP:CreateToggle({
 	Name = 'Show Guns',

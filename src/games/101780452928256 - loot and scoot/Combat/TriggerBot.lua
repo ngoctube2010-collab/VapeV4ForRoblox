@@ -1,5 +1,4 @@
 local TriggerBot
-local Mode
 local ShootDelay
 local Distance
 local RespectFireRate
@@ -60,25 +59,6 @@ local function getShotCooldown(tool)
 	return cooldown
 end
 
-local function fireWeapon()
-	local tool = ls.getGunTool()
-	if not tool then return false end
-
-	if Mode.Value == 'Activate' then
-		tool:Activate()
-		return true, tool
-	end
-
-	if inputService.TouchEnabled then
-		if ls.tapButton('Fire') then
-			return true, tool
-		end
-	end
-
-	tool:Activate()
-	return true, tool
-end
-
 TriggerBot = vape.Categories.Combat:CreateModule({
 	Name = 'TriggerBot',
 	Function = function(callback)
@@ -86,8 +66,9 @@ TriggerBot = vape.Categories.Combat:CreateModule({
 			repeat
 				local target = getTriggerBotTarget()
 				if target and delayCheck < os.clock() then
-					local fired, tool = fireWeapon()
-					if fired then
+					local tool = ls.getGunTool()
+					if tool then
+						tool:Activate()
 						targetinfo.Targets[target] = os.clock() + 1
 						delayCheck = os.clock() + getShotCooldown(tool)
 					end
@@ -96,11 +77,7 @@ TriggerBot = vape.Categories.Combat:CreateModule({
 			until not TriggerBot.Enabled
 		end
 	end,
-	Tooltip = 'Automatically fires when a Mutant or Boss enters your crosshair (Mobile & PC)'
-})
-Mode = TriggerBot:CreateDropdown({
-	Name = 'Mode',
-	List = {'Auto', 'Activate'}
+	Tooltip = 'Automatically activates your gun when an enemy enters your crosshair'
 })
 RespectFireRate = TriggerBot:CreateToggle({
 	Name = 'Respect Fire Rate',

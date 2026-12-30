@@ -1,6 +1,12 @@
 local AutoLoot
 local AutoTrigger
 local InstantHold
+local MinTier
+local AlwaysMutated
+local MinValue
+local LootItems
+local GunsAndDrops
+local LoreTapes
 local IncludeRevive
 local IncludeOther
 local Cooldown
@@ -8,26 +14,25 @@ local shownPrompts = {}
 local savedDurations = {}
 local lastTrigger = 0
 
-local function isLootPrompt(prompt)
+local lootTagKinds = {'LootItem', 'LootTool', 'GunDrop', 'ShopDrop', 'LoreTape'}
+
+local function findLootTarget(prompt)
 	local p = prompt.Parent
 	while p and p ~= workspace do
-		if collectionService:HasTag(p, 'LootItem')
-			or collectionService:HasTag(p, 'LootTool')
-			or collectionService:HasTag(p, 'GunDrop')
-			or collectionService:HasTag(p, 'ShopDrop')
-			or collectionService:HasTag(p, 'LoreTape')
-			or p:GetAttribute('Searchable') ~= nil then
-			return true
+		for _, tag in lootTagKinds do
+			if collectionService:HasTag(p, tag) then
+				return p, tag
+			end
 		end
 		p = p.Parent
 	end
 
 	local action = string.lower(prompt.ActionText or '')
-	if action:find('loot') or action:find('search') or action:find('take') or action:find('pick') or action:find('grab') or action:find('open') then
-		return true
+	if action:find('take') or action:find('pick') or action:find('grab') or action:find('loot') then
+		return prompt.Parent, 'LootItem'
 	end
 
-	return false
+	return nil, nil
 end
 
 local function isRevivePrompt(prompt)
@@ -35,16 +40,49 @@ local function isRevivePrompt(prompt)
 	return action:find('revive') ~= nil or action:find('patch') ~= nil or action:find('heal') ~= nil
 end
 
+local function passesLootFilter(inst, kind)
+	if kind == 'GunDrop' or kind == 'ShopDrop' then
+		return GunsAndDrops.Enabled
+	end
+	if kind == 'LoreTape' then
+		return LoreTapes.Enabled
+	end
+	if not LootItems.Enabled then
+		return false
+	end
+
+	local meta = ls.getLootMeta(inst, kind)
+	local minRank = ls.minTierMap[MinTier.Value] or 1
+
+	if MinValue.Value > 0 and meta.value > 0 and meta.value < MinValue.Value then
+		if not (AlwaysMutated.Enabled and meta.mutated) then
+			return false
+		end
+	end
+
+	if meta.rank < minRank then
+		if not (AlwaysMutated.Enabled and meta.mutated) then
+			return false
+		end
+	end
+
+	return true
+end
+
 local function shouldTrigger(prompt)
 	if not prompt or not prompt.Parent or not prompt.Enabled then
 		return false
 	end
-	if isLootPrompt(prompt) then
-		return true
+
+	local lootInst, lootKind = findLootTarget(prompt)
+	if lootInst then
+		return passesLootFilter(lootInst, lootKind)
 	end
+
 	if IncludeRevive.Enabled and isRevivePrompt(prompt) then
 		return true
 	end
+
 	return IncludeOther.Enabled
 end
 
@@ -94,7 +132,7 @@ AutoLoot = vape.Categories.World:CreateModule({
 			table.clear(savedDurations)
 		end
 	end,
-	Tooltip = 'Automatically loots, searches containers, and speeds up prompts (Mobile & PC)'
+	Tooltip = 'Automatically picks up loot with rarity, mutation, and value filters'
 })
 AutoTrigger = AutoLoot:CreateToggle({
 	Name = 'Auto Trigger',
@@ -102,6 +140,33 @@ AutoTrigger = AutoLoot:CreateToggle({
 })
 InstantHold = AutoLoot:CreateToggle({
 	Name = 'Instant Hold',
+	Default = true
+})
+MinTier = AutoLoot:CreateDropdown({
+	Name = 'Min Tier',
+	List = {'All', 'Uncommon+', 'Rare+', 'Epic+', 'Legendary+', 'Exclusive+', 'Contraband'}
+})
+AlwaysMutated = AutoLoot:CreateToggle({
+	Name = 'Always Take Mutated',
+	Default = true
+})
+MinValue = AutoLoot:CreateSlider({
+	Name = 'Min Value',
+	Min = 0,
+	Max = 10000,
+	Default = 0,
+	Tooltip = 'Minimum item value (0 disables value filter)'
+})
+LootItems = AutoLoot:CreateToggle({
+	Name = 'Loot Items',
+	Default = true
+})
+GunsAndDrops = AutoLoot:CreateToggle({
+	Name = 'Guns & Drops',
+	Default = true
+})
+LoreTapes = AutoLoot:CreateToggle({
+	Name = 'Lore Tapes',
 	Default = true
 })
 IncludeRevive = AutoLoot:CreateToggle({

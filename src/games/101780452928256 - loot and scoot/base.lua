@@ -10,9 +10,7 @@ local replicatedStorage = cloneref(game:GetService('ReplicatedStorage'))
 local runService = cloneref(game:GetService('RunService'))
 local inputService = cloneref(game:GetService('UserInputService'))
 local collectionService = cloneref(game:GetService('CollectionService'))
-local guiService = cloneref(game:GetService('GuiService'))
 local proximityPromptService = cloneref(game:GetService('ProximityPromptService'))
-local virtualInputManager = cloneref(game:GetService('VirtualInputManager'))
 
 local gameCamera = workspace.CurrentCamera
 local lplr = playersService.LocalPlayer
@@ -23,6 +21,38 @@ local targetinfo = vape.Libraries.targetinfo
 
 local ls = {}
 shared.vapeLootScoot = ls
+
+ls.tierOrder = {
+	Common = 1,
+	Uncommon = 2,
+	Rare = 3,
+	Epic = 4,
+	Legendary = 5,
+	Exclusive = 6,
+	Contraband = 7
+}
+
+ls.minTierMap = {
+	['All'] = 1,
+	['Uncommon+'] = 2,
+	['Rare+'] = 3,
+	['Epic+'] = 4,
+	['Legendary+'] = 5,
+	['Exclusive+'] = 6,
+	['Contraband'] = 7
+}
+
+ls.tierColors = {
+	Common = Color3.fromRGB(220, 220, 220),
+	Uncommon = Color3.fromRGB(115, 220, 115),
+	Rare = Color3.fromRGB(90, 165, 255),
+	Epic = Color3.fromRGB(185, 100, 255),
+	Legendary = Color3.fromRGB(255, 185, 60),
+	Exclusive = Color3.fromRGB(255, 95, 160),
+	Contraband = Color3.fromRGB(255, 65, 65),
+	Gun = Color3.fromRGB(255, 225, 110),
+	Tape = Color3.fromRGB(120, 240, 255)
+}
 
 local Pistol1911 = replicatedStorage:WaitForChild('Pistol1911', 10) or replicatedStorage:FindFirstChild('Pistol1911')
 
@@ -142,23 +172,79 @@ function ls.passesThrough(part)
 	return false
 end
 
-function ls.tapButton(name)
-	local pgui = lplr:FindFirstChild('PlayerGui')
-	local cluster = pgui and pgui:FindFirstChild('TouchCluster')
-	local btn = cluster and cluster:FindFirstChild(name)
-	if not (btn and btn:IsA('GuiObject') and btn.Visible) then
-		return false
+function ls.getLootMeta(inst, kind)
+	if kind == 'GunDrop' or kind == 'ShopDrop' then
+		local name = inst:GetAttribute('GunId') or inst:GetAttribute('DisplayName') or inst.Name
+		return {
+			name = tostring(name),
+			tier = 'Legendary',
+			rank = 5,
+			color = ls.tierColors.Gun,
+			mutated = false,
+			value = 0,
+			kind = kind
+		}
+	elseif kind == 'LoreTape' then
+		local name = inst:GetAttribute('DisplayName') or inst.Name
+		return {
+			name = tostring(name),
+			tier = 'Legendary',
+			rank = 5,
+			color = ls.tierColors.Tape,
+			mutated = false,
+			value = 0,
+			kind = kind
+		}
 	end
 
-	local pos = btn.AbsolutePosition + btn.AbsoluteSize / 2 + guiService:GetGuiInset()
-	if inputService.TouchEnabled then
-		virtualInputManager:SendTouchEvent(0, 0, pos.X, pos.Y)
-		virtualInputManager:SendTouchEvent(0, 2, pos.X, pos.Y)
-	else
-		virtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, pgui, 0)
-		virtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, pgui, 0)
+	local catalog = ls.LootCatalog
+	local code = inst:GetAttribute('Code')
+	local itemType = inst:GetAttribute('Type') or inst:GetAttribute('ItemType') or inst:GetAttribute('ItemName') or inst.Name
+	local itemEntry
+	if catalog and catalog.ITEMS then
+		if code and catalog.ITEMS[code] then
+			itemEntry = catalog.ITEMS[code]
+		elseif itemType and catalog.code then
+			local resolved = catalog.code(itemType)
+			if resolved then
+				code = resolved
+				itemEntry = catalog.ITEMS[resolved]
+			end
+		end
 	end
-	return true
+
+	local tier = inst:GetAttribute('Tier') or inst:GetAttribute('Rarity') or (itemEntry and itemEntry[2]) or 'Common'
+	local rank = ls.tierOrder[tier] or 1
+	local displayName = inst:GetAttribute('DisplayName') or inst:GetAttribute('ItemName') or (itemEntry and itemEntry[3]) or inst.Name
+
+	local mutRaw = inst:GetAttribute('Mutation') or inst:GetAttribute('MutationId')
+	local mutName = inst:GetAttribute('MutationName')
+	if (type(mutName) ~= 'string' or mutName == '') and mutRaw ~= nil and catalog and catalog.mutationName then
+		mutName = catalog.mutationName(mutRaw)
+	end
+	local mutated = (type(mutName) == 'string' and mutName ~= '' and mutName ~= 'None') or (type(mutRaw) == 'number' and mutRaw > 0)
+	if mutated and type(mutName) == 'string' then
+		displayName = mutName .. ' ' .. tostring(displayName)
+	end
+
+	local value = tonumber(inst:GetAttribute('Value'))
+	if not value and catalog and catalog.value then
+		local size = tonumber(inst:GetAttribute('Size')) or 1
+		local ok, val = pcall(catalog.value, code or tier, tonumber(mutRaw) or 0, size)
+		if ok and type(val) == 'number' then
+			value = val
+		end
+	end
+
+	return {
+		name = tostring(displayName),
+		tier = tier,
+		rank = rank,
+		color = ls.tierColors[tier] or ls.tierColors.Common,
+		mutated = mutated,
+		value = value or 0,
+		kind = kind or 'LootItem'
+	}
 end
 
 function ls.getReloadRemote()

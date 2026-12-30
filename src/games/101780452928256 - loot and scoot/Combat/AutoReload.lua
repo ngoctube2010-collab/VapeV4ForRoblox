@@ -38,7 +38,6 @@ local function triggerReload()
 			remote:FireServer()
 		end)
 	end
-	ls.tapButton('Reload')
 end
 
 AutoReload = vape.Categories.Combat:CreateModule({
@@ -58,7 +57,7 @@ AutoReload = vape.Categories.Combat:CreateModule({
 			until not AutoReload.Enabled
 		end
 	end,
-	Tooltip = 'Automatically reloads your gun when magazine is empty or low'
+	Tooltip = 'Automatically fires ReloadRequest when magazine is empty or low'
 })
 Threshold = AutoReload:CreateSlider({
 	Name = 'Ammo Threshold',
