@@ -64,37 +64,20 @@ TriggerBot = vape.Categories.Combat:CreateModule({
 	Function = function(callback)
 		if callback then
 			repeat
-				local char = lplr.Character
-				local hum = char and char:FindFirstChildOfClass('Humanoid')
-				local canShoot = char and hum and hum.Health > 0 and not char:GetAttribute('Knocked') and not char:GetAttribute('OnCot')
-				local tool = canShoot and ls.getGunTool() or nil
-				local ammo = tool and ls.getAmmo(tool)
-				local target = (tool and ammo ~= 0) and getTriggerBotTarget() or nil
-
-				if target then
-					targetinfo.Targets[target] = os.clock() + 1
-					local stats = ls.getGunStats(tool)
-					local interval = stats and tonumber(stats.FireInterval) or 0.1
-					local cooldown = getShotCooldown(tool)
-					local wantHold = stats and stats.Automatic == true and ShootDelay.Value <= interval
-
-					if wantHold and ls.setFiring(true, tool) then
-						delayCheck = os.clock() + cooldown
-					elseif delayCheck < os.clock() then
-						ls.fireOnce(tool)
-						delayCheck = os.clock() + cooldown
+				local target = getTriggerBotTarget()
+				if target and delayCheck < os.clock() then
+					local tool = ls.getGunTool()
+					if tool then
+						tool:Activate()
+						targetinfo.Targets[target] = os.clock() + 1
+						delayCheck = os.clock() + getShotCooldown(tool)
 					end
-				else
-					ls.setFiring(false, tool)
 				end
 				task.wait()
 			until not TriggerBot.Enabled
-			ls.setFiring(false)
-		else
-			ls.setFiring(false)
 		end
 	end,
-	Tooltip = 'Automatically fires semi & automatic guns when an enemy enters your crosshair'
+	Tooltip = 'Automatically activates your gun when an enemy enters your crosshair'
 })
 RespectFireRate = TriggerBot:CreateToggle({
 	Name = 'Respect Fire Rate',
