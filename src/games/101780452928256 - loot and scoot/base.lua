@@ -74,6 +74,22 @@ task.spawn(function()
 			ls.LootCatalog = mod
 		end
 	end
+
+	local upgradesMod = replicatedStorage:WaitForChild('RunUpgrades', 5)
+	if upgradesMod then
+		local ok, mod = pcall(require, upgradesMod)
+		if ok and type(mod) == 'table' then
+			ls.RunUpgrades = mod
+		end
+	end
+
+	local classesMod = replicatedStorage:WaitForChild('Classes', 5)
+	if classesMod then
+		local ok, mod = pcall(require, classesMod)
+		if ok and type(mod) == 'table' then
+			ls.Classes = mod
+		end
+	end
 end)
 
 local enemyTags = {
@@ -115,23 +131,215 @@ function ls.isEnemyModel(model)
 	return false
 end
 
+function ls.isGunTool(tool)
+	if not tool or not tool:IsA('Tool') then
+		return false
+	end
+	if collectionService:HasTag(tool, 'LootTool') or collectionService:HasTag(tool, 'LootItem') then
+		return false
+	end
+	if tool:GetAttribute('GunId') ~= nil then
+		return true
+	end
+	if ls.PistolShared and ls.PistolShared.Guns and ls.PistolShared.Guns[tool.Name] then
+		return true
+	end
+	return tool:FindFirstChild('Root') ~= nil and tool:FindFirstChild('Handle') ~= nil
+end
+
 function ls.getGunTool()
 	local char = lplr.Character
 	if not char then return nil end
 
 	for _, child in char:GetChildren() do
-		if child:IsA('Tool') then
-			local gunId = child:GetAttribute('GunId')
-			if gunId ~= nil then
-				return child
-			end
-			if ls.PistolShared and ls.PistolShared.Guns and ls.PistolShared.Guns[child.Name] then
-				return child
+		if ls.isGunTool(child) then
+			return child
+		end
+	end
+
+	return nil
+end
+
+local ammoAttrs = {'Ammo', 'Mag', 'Clip', 'MagAmmo', 'Bullets'}
+
+function ls.getAmmo(tool)
+	if tool then
+		for _, attr in ammoAttrs do
+			local val = tool:GetAttribute(attr)
+			if type(val) == 'number' then
+				return val
 			end
 		end
 	end
 
-	return char:FindFirstChildOfClass('Tool')
+	local pgui = lplr:FindFirstChild('PlayerGui')
+	local cluster = pgui and pgui:FindFirstChild('TouchCluster')
+	local ammoBtn = cluster and cluster:FindFirstChild('Ammo')
+	if ammoBtn then
+		for _, desc in ammoBtn:GetDescendants() do
+			if desc:IsA('TextLabel') and desc.Text ~= '' then
+				local num = tonumber(desc.Text:match('^(%d+)'))
+				if num then
+					return num
+				end
+			end
+		end
+	end
+
+	return nil
+end
+
+function ls.isLootTool(tool)
+	if not tool or not tool:IsA('Tool') or ls.isGunTool(tool) then
+		return false
+	end
+	if collectionService:HasTag(tool, 'LootTool') or collectionService:HasTag(tool, 'LootItem') then
+		return true
+	end
+	return tool:GetAttribute('Code') ~= nil or tool:GetAttribute('Tier') ~= nil or tool:GetAttribute('Value') ~= nil
+end
+
+function ls.getMaxSlots()
+	if ls.RunUpgrades and type(ls.RunUpgrades.slotsOf) == 'function' then
+		local ok, slots = pcall(ls.RunUpgrades.slotsOf, lplr)
+		if ok and type(slots) == 'number' and slots > 0 then
+			return slots
+		end
+	end
+
+	local bpLevel = math.clamp(math.floor(tonumber(lplr:GetAttribute('BackpackLevel')) or 0), 0, 3)
+	local smugglerBonus = lplr:GetAttribute('Class') == 'Smuggler' and 1 or 0
+	return 5 + bpLevel + smugglerBonus
+end
+
+function ls.getCarriedLootCount()
+	local count = 0
+	local bp = lplr:FindFirstChildOfClass('Backpack')
+	if bp then
+		for _, child in bp:GetChildren() do
+			if ls.isLootTool(child) then
+				count += 1
+			end
+		end
+	end
+	local char = lplr.Character
+	if char then
+		for _, child in char:GetChildren() do
+			if ls.isLootTool(child) then
+				count += 1
+			end
+		end
+	end
+	return count
+end
+
+function ls.getTruck()
+	return collectionService:GetTagged('ContainerTruck')[1] or workspace:FindFirstChild('ContainerTruck')
+end
+
+local function getInstCFrame(inst)
+	if not inst then return nil end
+	if inst:IsA('Attachment') then
+		return inst.WorldCFrame
+	elseif inst:IsA('BasePart') then
+		return inst.CFrame
+	elseif inst:IsA('Model') then
+		local ok, cf = pcall(inst.GetPivot, inst)
+		if ok then
+			return cf
+		end
+	end
+	return nil
+end
+
+function ls.getTruckFloorCFrame(truck)
+	truck = truck or ls.getTruck()
+	if not truck then return nil end
+
+	local floor = truck:FindFirstChild('Floor', true)
+	if floor and floor:IsA('BasePart') then
+		return CFrame.new(floor.Position + Vector3.new(0, floor.Size.Y / 2 + 3.5, 0)) * floor.CFrame.Rotation
+	end
+
+	local piv = getInstCFrame(truck)
+	return piv and (piv * CFrame.new(0, 4, 0)) or nil
+end
+
+function ls.findTruckPrompt(truck, keywords)
+	truck = truck or ls.getTruck()
+	if not truck then return nil, nil end
+
+	for _, desc in truck:GetDescendants() do
+		if desc:IsA('ProximityPrompt') then
+			local parts = {
+				desc.ActionText or '',
+				desc.ObjectText or '',
+				desc.Name or '',
+				desc.Parent and desc.Parent.Name or ''
+			}
+			local text = string.lower(table.concat(parts, ' '))
+			for _, kw in keywords do
+				if text:find(kw) then
+					return desc, getInstCFrame(desc.Parent)
+				end
+			end
+		end
+	end
+
+	return nil, nil
+end
+
+function ls.getTruckCotTarget(truck)
+	truck = truck or ls.getTruck()
+	if not truck then return nil, nil end
+
+	local prompt, cf = ls.findTruckPrompt(truck, {'cot', 'bed', 'rest', 'lie', 'heal', 'revive', 'bunk', 'climb'})
+	if prompt then
+		return prompt, cf
+	end
+
+	for _, desc in truck:GetDescendants() do
+		if desc:IsA('Model') or desc:IsA('BasePart') then
+			local n = string.lower(desc.Name)
+			if n:find('cot') or n:find('bed') or n:find('bunk') then
+				local p = desc:FindFirstChildWhichIsA('ProximityPrompt', true)
+				return p, getInstCFrame(desc)
+			end
+		end
+	end
+
+	return nil, ls.getTruckFloorCFrame(truck)
+end
+
+function ls.getTruckDropTarget(truck, destMode)
+	truck = truck or ls.getTruck()
+	if not truck then return nil, nil end
+
+	if destMode == 'Truck Pen' then
+		local prompt, cf = ls.findTruckPrompt(truck, {'pen', 'bank', 'deposit', 'drop', 'safe', 'stash', 'store'})
+		if cf then
+			return prompt, cf
+		end
+		for _, desc in truck:GetDescendants() do
+			if desc:IsA('Model') or desc:IsA('BasePart') then
+				local n = string.lower(desc.Name)
+				if n:find('pen') or n:find('safe') or n:find('dropzone') or n:find('deposit') then
+					return desc:FindFirstChildWhichIsA('ProximityPrompt', true), getInstCFrame(desc)
+				end
+			end
+		end
+	elseif destMode == 'Truck Ramp' then
+		local prompt, cf = ls.findTruckPrompt(truck, {'ramp', 'back', 'door'})
+		if cf then
+			return prompt, cf
+		end
+		local floor = truck:FindFirstChild('Floor', true)
+		if floor and floor:IsA('BasePart') then
+			return nil, floor.CFrame * CFrame.new(0, floor.Size.Y / 2 + 3.5, floor.Size.Z / 2 - 4)
+		end
+	end
+
+	return nil, ls.getTruckFloorCFrame(truck)
 end
 
 function ls.getGunStats(tool)
@@ -250,6 +458,207 @@ end
 function ls.getReloadRemote()
 	return Pistol1911 and Pistol1911:FindFirstChild('ReloadRequest')
 end
+
+local activeHoldInputs = {}
+local activeMouseHold = false
+local actionLabels = {
+	['USE'] = true,
+	['THROW'] = true,
+	['PATCH UP'] = true,
+	['SET IT DOWN'] = true,
+	['CALL'] = true
+}
+
+local function getFireButtons()
+	local pgui = lplr:FindFirstChild('PlayerGui')
+	local cluster = pgui and pgui:FindFirstChild('TouchCluster')
+	if not cluster then return {} end
+
+	local btns = {}
+	for _, name in {'Fire', 'FireL'} do
+		local btn = cluster:FindFirstChild(name)
+		if btn and btn:IsA('GuiObject') and btn.Visible then
+			local lbl = btn:FindFirstChild('Label')
+			local txt = lbl and lbl:IsA('TextLabel') and lbl.Text or ''
+			if not actionLabels[txt] then
+				table.insert(btns, btn)
+			end
+		end
+	end
+	return btns
+end
+
+local function releaseButtonHold(btn)
+	local fakeInput = activeHoldInputs[btn]
+	if not fakeInput then
+		return false
+	end
+	activeHoldInputs[btn] = nil
+	fakeInput.UserInputState = Enum.UserInputState.End
+	if not getconnections then
+		return false
+	end
+
+	local ok, conns = pcall(getconnections, inputService.InputEnded)
+	if not ok or type(conns) ~= 'table' then
+		return false
+	end
+
+	local fired = false
+	for _, conn in conns do
+		if conn.Enabled ~= false and conn.Function then
+			local match = true
+			if debug and debug.getupvalues then
+				local uOk, ups = pcall(debug.getupvalues, conn.Function)
+				if uOk and type(ups) == 'table' then
+					match = false
+					for _, val in ups do
+						if val == btn then
+							match = true
+							break
+						end
+					end
+				end
+			end
+			if match then
+				fired = true
+				pcall(conn.Function, fakeInput)
+			end
+		end
+	end
+	return fired
+end
+
+local function pressButtonHold(btn)
+	if activeHoldInputs[btn] then
+		if btn:GetAttribute('Pressed') == true then
+			return true
+		end
+		releaseButtonHold(btn)
+	end
+
+	if not getconnections then
+		return false
+	end
+
+	local ok, conns = pcall(getconnections, btn.InputBegan)
+	if not ok or type(conns) ~= 'table' or #conns == 0 then
+		return false
+	end
+
+	local fakeInput = {
+		UserInputType = Enum.UserInputType.MouseButton1,
+		UserInputState = Enum.UserInputState.Begin,
+		Position = Vector3.zero,
+		Delta = Vector3.zero
+	}
+	local fired = false
+	for _, conn in conns do
+		if conn.Enabled ~= false and conn.Function then
+			fired = true
+			pcall(conn.Function, fakeInput)
+		end
+	end
+	if fired then
+		activeHoldInputs[btn] = fakeInput
+	end
+	return fired
+end
+
+function ls.setFiring(holding, tool)
+	if holding then
+		local usedTouch = false
+		for _, btn in getFireButtons() do
+			if pressButtonHold(btn) then
+				usedTouch = true
+			end
+		end
+		if usedTouch then
+			return true
+		end
+
+		if not inputService.TouchEnabled and mouse1press and (isrbxactive or iswindowactive) and (isrbxactive or iswindowactive)() then
+			if not activeMouseHold then
+				activeMouseHold = true
+				pcall(mouse1press)
+			end
+			return true
+		end
+
+		return false
+	else
+		for btn in table.clone(activeHoldInputs) do
+			releaseButtonHold(btn)
+		end
+		if activeMouseHold then
+			activeMouseHold = false
+			if mouse1release then
+				pcall(mouse1release)
+			end
+		end
+		if tool then
+			pcall(tool.Deactivate, tool)
+		end
+		return true
+	end
+end
+
+function ls.fireOnce(tool)
+	ls.setFiring(false, tool)
+
+	local usedTouch = false
+	for _, btn in getFireButtons() do
+		if pressButtonHold(btn) then
+			usedTouch = true
+		end
+	end
+
+	if usedTouch then
+		task.delay(0.03, function()
+			for btn in table.clone(activeHoldInputs) do
+				releaseButtonHold(btn)
+			end
+		end)
+		return true
+	end
+
+	if tool then
+		pcall(function()
+			tool:Deactivate()
+			tool:Activate()
+		end)
+		task.delay(0.03, function()
+			pcall(tool.Deactivate, tool)
+		end)
+		return true
+	end
+
+	return false
+end
+
+function ls.fireAuto(tool, minDelay)
+	if not tool then
+		ls.setFiring(false)
+		return minDelay or 0.05
+	end
+
+	local stats = ls.getGunStats(tool)
+	local interval = (stats and tonumber(stats.FireInterval)) or 0.1
+	local cooldown = math.max(minDelay or 0, interval)
+
+	if stats and stats.Automatic and (minDelay or 0) <= interval then
+		if ls.setFiring(true, tool) then
+			return 0
+		end
+	end
+
+	ls.fireOnce(tool)
+	return cooldown
+end
+
+vape:Clean(function()
+	ls.setFiring(false)
+end)
 
 run(function()
 	entitylib.targetCheck = function(entity)
