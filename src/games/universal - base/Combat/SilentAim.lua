@@ -429,6 +429,8 @@ run(function()
 						tool:Activate()
 						clickDelay = os.clock() + AutoFireShootDelay.Value
 					end
+				elseif shared.vapeLootScoot and shared.vapeLootScoot.setFiring then
+					shared.vapeLootScoot.setFiring(false)
 				end
 
 				task.wait()
